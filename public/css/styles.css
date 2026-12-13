@@ -1438,6 +1438,7 @@ body.dragging {
 /* Omnibox and New Tab suggestions */
 .address-bar-container,
 .search-bar { position: relative; }
+.search-bar:has(.glint-suggestions:not([hidden])) { z-index: 2; }
 .glint-suggestions[hidden] { display: none; }
 .glint-suggestions {
   position: absolute;

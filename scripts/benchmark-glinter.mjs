@@ -11,27 +11,40 @@ const corpus = new Map(['glinter-model', 'queries', 'topics', 'simple-topics', '
   .map(name => [name, JSON.parse(read(`public/models/${name}.json`))]));
 const compressed = process.env.GLINTER_MODEL ? readFileSync(process.env.GLINTER_MODEL) : read('public/models/glinter-ngrams.bin.gz');
 const compressedWords = read('public/models/glinter-words.json.gz');
+const compressedBridge = read('public/models/glinter-bridge.json.gz');
+const compressedNeuralWords = read('public/models/glinter-neural-words.bin.gz');
+const largeIndex = JSON.parse(read('public/models/glinter-large-index.json'));
+const largeFile = read('public/models/glinter-large.bin');
 const fixture = JSON.parse(read(`tests/fixtures/glinter-quality-${process.argv.includes('--test') ? 'test' : 'validation'}.json`));
 
 async function predictor(withNgrams) {
   const messages = [];
   const sandbox = vm.createContext({
     self: { postMessage: message => messages.push(message) },
-    fetch: async url => {
-      if (url.endsWith('.bin.gz')) return withNgrams ? new Response(compressed) : { ok: false };
-      if (url.endsWith('.json.gz')) return new Response(compressedWords);
+    fetch: async (url, options = {}) => {
+      if (url.endsWith('glinter-ngrams.bin.gz')) return withNgrams ? new Response(compressed) : { ok: false };
+      if (url.endsWith('glinter-neural-words.bin.gz')) return new Response(compressedNeuralWords);
+      if (url.endsWith('glinter-bridge.json.gz')) return new Response(compressedBridge);
+      if (url.endsWith('glinter-words.json.gz')) return new Response(compressedWords);
+      if (url.endsWith('glinter-large-index.json')) return { ok:true, json:async () => largeIndex };
+      if (url.endsWith('glinter-large.bin')) {
+        const [, from, to] = options.headers.Range.match(/bytes=(\d+)-(\d+)/);
+        return new Response(largeFile.subarray(Number(from), Number(to) + 1), { status:206 });
+      }
       const name = url.split('/').pop().replace('.json', '');
       return { ok: true, json: async () => corpus.get(name) };
     },
-    atob, Float32Array, Float64Array, Uint32Array, Uint8Array, DataView,
+    atob, Float32Array, Float64Array, Uint32Array, Uint8Array, Int8Array, DataView, TextDecoder,
     Response, DecompressionStream, Math, performance, Promise, Error
   });
   vm.runInContext(source, sandbox);
   let id = 0;
-  return async input => {
+  const predict = async input => {
     await sandbox.self.onmessage({ data: { id: ++id, input } });
     return messages.at(-1);
   };
+  predict.debug = expression => vm.runInContext(expression, sandbox);
+  return predict;
 }
 
 async function benchmark(label, withNgrams) {
@@ -80,9 +93,16 @@ async function benchmark(label, withNgrams) {
 if (process.argv.includes('--probe')) {
   const predict = await predictor(true);
   for (const input of ['javas', 'computer s', 'how to beco', 'how to lern pythn', 'wether', 'wethr', 'weatehr',
-    'wheather', 'githb', 'minecarft', 'youtbe', 'resturants near me', 'what is the int']) {
+    'wheather', 'githb', 'minecarft', 'youtbe', 'resturants near me', 'what is the int',
+    'best gaming', 'why is the sky', 'how do computers']) {
     const result = await predict(input);
     console.log(input, JSON.stringify(result.suggestions), result.error || '', result.elapsed.toFixed(2));
+  }
+  for (const [query, choices] of [['why is the sky',['blue','sports','news','main','difference']],
+    ['best gaming',['console','laptop','computer','monitor','keyboard','industry']],
+    ['how do computers',['work','use','affect','calculate']]]) {
+    const expression = `(() => { const context=neuralContext(${JSON.stringify(query.split(' '))}); return ${JSON.stringify(choices)}.map(word => [word,neuralWordScore(context,word)]); })()`;
+    console.log(query, JSON.stringify(predict.debug(expression)));
   }
 } else {
   if (!process.argv.includes('--ngram-only')) await benchmark('neural fallback', false);

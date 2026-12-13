@@ -4,6 +4,24 @@
     {
       "releaseDate": "2026-12-13",
       "added": [
+        "Expanded Glinter with 1,313,074 filtered, licensed synthetic queries in a lazy-loaded prefix index, bringing the runtime phrase set to 1,576,332 unique phrases.",
+        "Added a 5,760,000-parameter quantized next-word neural ranker and a repeatable dataset, training, and independent evaluation pipeline."
+      ],
+      "improvements": [
+        "Load essential suggestions before optional neural enrichment, preload models when the browser is idle, and fetch only matching compressed phrase partitions.",
+        "Use contextual word ranking and partial-word completion to improve unseen query coverage while preserving stable autocomplete rows."
+      ],
+      "bugFixes": [
+        "Serve compressed model files without double compression and bypass proxy routing for model byte ranges so local AI suggestions work in Chromium.",
+        "Keep the New Tab suggestion popup above footer text in light and dark themes."
+      ],
+      "version": "2.6.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-13",
+      "added": [
         "Added an attributed word-context and spelling model trained from 477,986 eligible phrases, including Stanford SQuAD questions, for broader local completions and typo tolerance.",
         "Added search-query extraction for recognized built-in and custom search-engine result URLs so history suggestions show readable searches while retaining their destinations."
       ],

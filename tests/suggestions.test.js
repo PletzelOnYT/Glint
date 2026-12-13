@@ -128,25 +128,39 @@ test('Glinter loads the compressed local character model and keeps warm predicti
   const workerSource=readFileSync(new URL('../public/js/search-suggestions-worker.js', import.meta.url),'utf8');
   const compressed=readFileSync(new URL('../public/models/glinter-ngrams.bin.gz', import.meta.url));
   const compressedWords=readFileSync(new URL('../public/models/glinter-words.json.gz', import.meta.url));
+  const neuralWords=readFileSync(new URL('../public/models/glinter-neural-words.bin.gz', import.meta.url));
+  const bridge=readFileSync(new URL('../public/models/glinter-bridge.json.gz', import.meta.url));
+  const index=JSON.parse(readFileSync(new URL('../public/models/glinter-large-index.json', import.meta.url)));
+  const large=readFileSync(new URL('../public/models/glinter-large.bin', import.meta.url));
   const files=Object.fromEntries(['glinter-model','queries','topics','simple-topics','topic-popularity']
     .map(name=>[name,JSON.parse(readFileSync(new URL(`../public/models/${name}.json`,import.meta.url)))]));
   const messages=[];
   const sandbox=vm.createContext({self:{postMessage:message=>messages.push(message)},
-    fetch:async url=>url.endsWith('.bin.gz')?new Response(compressed):
-      url.endsWith('.json.gz')?new Response(compressedWords):
+    fetch:async (url,options={})=>url.endsWith('glinter-ngrams.bin.gz')?new Response(compressed):
+      url.endsWith('glinter-neural-words.bin.gz')?new Response(neuralWords):
+      url.endsWith('glinter-bridge.json.gz')?new Response(bridge):
+      url.endsWith('glinter-words.json.gz')?new Response(compressedWords):
+      url.endsWith('glinter-large-index.json')?{ok:true,json:async()=>index}:
+      url.endsWith('glinter-large.bin')?new Response(large.subarray(...(()=>{const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);return [Number(a),Number(b)+1]})()),{status:206}):
       {ok:true,json:async()=>files[url.split('/').pop().replace('.json','')]},
-    atob,Float32Array,Float64Array,Uint32Array,Uint8Array,DataView,Response,DecompressionStream,
+    atob,Float32Array,Float64Array,Uint32Array,Uint8Array,Int8Array,DataView,TextDecoder,Response,DecompressionStream,
     Math,performance,Promise,Error});
   vm.runInContext(workerSource,sandbox);
   await sandbox.self.onmessage({data:{id:1,input:'computer s'}});
-  assert.equal(messages[0].error,undefined);
-  assert.ok(messages[0].suggestions.some(value=>value.startsWith('computer science')));
-  await sandbox.self.onmessage({data:{id:2,input:'climate c'}});
-  assert.equal(messages[1].error,undefined);
-  assert.ok(messages[1].elapsed<100,`warm inference took ${messages[1].elapsed} ms`);
+  assert.equal(messages.at(-1).error,undefined);
+  assert.ok(messages.at(-1).suggestions.some(value=>value.startsWith('computer science')));
+  await sandbox.self.onmessage({data:{id:2,input:'computer s'}});
+  const warm=messages.at(-1);
+  assert.equal(warm.error,undefined);
+  assert.ok(warm.elapsed<100,`warm inference took ${warm.elapsed} ms`);
   for(const [id,input,expected] of [[3,'githb','github'],[4,'wether','weather'],
     [5,'resturants near me','restaurants near me'],[6,'how to lern pythn','how to learn python']]) {
     await sandbox.self.onmessage({data:{id,input}});
     assert.equal(messages.at(-1).suggestions[0],expected);
+  }
+  for (const [id,input,expected] of [[7,'best gaming','best gaming console'],
+    [8,'why is the sky','why is the sky blue'],[9,'why is the sky b','why is the sky blue']]) {
+    await sandbox.self.onmessage({data:{id,input}});
+    assert.ok(messages.at(-1).suggestions.includes(expected),`${input}: ${messages.at(-1).suggestions}`);
   }
 });

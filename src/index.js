@@ -110,7 +110,7 @@ fastify.register(fastifyCompress, {
 	global: true,
 	threshold: 1024,
 	encodings: ['gzip', 'deflate', 'br'],
-	customTypes: /^(?!image\/|video\/|audio\/|application\/octet-stream)/
+	customTypes: /^(?!image\/|video\/|audio\/|application\/(?:octet-stream|(?:x-)?gzip))/
 });
 
 fastify.register(fastifyStatic, {

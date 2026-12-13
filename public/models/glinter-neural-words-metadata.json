@@ -1,0 +1,23 @@
+{
+  "name": "Glinter neural words",
+  "architecture": "learned 96-dimensional context and target embeddings; negative-sampling next-word ranking",
+  "trainableParameters": 5760000,
+  "vocabularySize": 30000,
+  "contextWords": 3,
+  "trainingExamples": 1500000,
+  "epochs": 4,
+  "seed": 2506,
+  "negativeSamples": 5,
+  "trainingSeconds": 447.1,
+  "validation": {
+    "examples": 12000,
+    "sampled32Accuracy": 0.34508333333333335,
+    "sampled32Loss": 2.4853620529174805
+  },
+  "test": {
+    "examples": 12000,
+    "sampled32Accuracy": 0.35025,
+    "sampled32Loss": 2.4745521545410156
+  },
+  "bytes": 2802566
+}

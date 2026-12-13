@@ -1,6 +1,6 @@
 importScripts('/controller/controller.sw.js');
 
-const CACHE_VERSION = 'glint-v18';
+const CACHE_VERSION = 'glint-v21';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -92,6 +92,11 @@ function isStaticAsset(url) {
 
 async function handleRequest(event) {
   const url = new URL(event.request.url);
+
+  // Model ranges and compressed assets must reach the app server unchanged.
+  // Scramjet may otherwise treat .gz/.bin requests as proxied navigation.
+  if (url.origin === self.location.origin && url.pathname.startsWith('/models/') &&
+      event.request.method === 'GET') return fetch(event.request);
 
   if (
     url.origin === self.location.origin &&

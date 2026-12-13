@@ -96,6 +96,12 @@ document.addEventListener('DOMContentLoaded', () => {
     popups.set(input, popup);
     input.addEventListener('compositionstart', () => { composing = true; });
     input.addEventListener('compositionend', () => { composing = false; captureInput(input); update(input); });
+    input.addEventListener('beforeinput', () => {
+      if (selectedKey && input.value !== userText) {
+        restoreInput(input);
+        selectedKey = null;
+      }
+    });
     input.addEventListener('input', () => { if (!composing) { captureInput(input); update(input); } });
     input.addEventListener('focus', () => { captureInput(input); update(input); });
     input.addEventListener('keydown', event => {
@@ -268,7 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (selectedKey || composing || document.activeElement !== input || userText.length < 3 ||
         /[:/]/.test(userText) || /\s$/.test(userText) || !originalSelection ||
         originalSelection.start !== userText.length || originalSelection.end !== userText.length) return;
-    const row = rows.find(candidate => candidate.type === 'ai' &&
+    const row = rows.find(candidate => candidate.type !== 'search-action' &&
       candidate.text.toLowerCase().startsWith(userText.toLowerCase()) && candidate.text.length > userText.length);
     if (!row) { if (inlineKey) restoreInput(input); return; }
     if (inlineKey === keyOf(row) && input.value === row.text) return;
@@ -300,6 +306,27 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!rows.some(row => keyOf(row) === selectedKey)) selectedKey = null;
   }
 
+  function ensureWorker() {
+    if (worker) return worker;
+    worker = new Worker('/js/search-suggestions-worker.js');
+    worker.onmessage = ({ data }) => {
+      const predictedQuery = pendingQueries.get(data.id);
+      if (!data.partial) pendingQueries.delete(data.id);
+      if (predictedQuery && !data.error && !data.partial) {
+        predictionCache.delete(predictedQuery);
+        predictionCache.set(predictedQuery, data.suggestions);
+        if (predictionCache.size > 100) predictionCache.delete(predictionCache.keys().next().value);
+      }
+      if (data.id !== requestId || !activeInput || !getSuggestionPreferences().ai) return;
+      const previousSelection = selectedKey;
+      mergeRows(userText.trim(), data.suggestions);
+      if (previousSelection && !selectedKey) restoreInput(activeInput);
+      render(activeInput);
+      applyInline(activeInput);
+    };
+    return worker;
+  }
+
   function update(input) {
     clearTimeout(timer);
     const id = ++requestId;
@@ -320,28 +347,20 @@ document.addEventListener('DOMContentLoaded', () => {
     applyInline(input);
     if (!getSuggestionPreferences().ai || cached || /^\w+:\/\//.test(query)) return;
     timer = setTimeout(() => {
-      if (!worker) {
-        worker = new Worker('/js/search-suggestions-worker.js');
-        worker.onmessage = ({ data }) => {
-          const predictedQuery = pendingQueries.get(data.id);
-          pendingQueries.delete(data.id);
-          if (predictedQuery && !data.error) {
-            predictionCache.delete(predictedQuery);
-            predictionCache.set(predictedQuery, data.suggestions);
-            if (predictionCache.size > 100) predictionCache.delete(predictionCache.keys().next().value);
-          }
-          if (data.id !== requestId || !activeInput || !getSuggestionPreferences().ai) return;
-          const previousSelection = selectedKey;
-          mergeRows(userText.trim(), data.suggestions);
-          if (previousSelection && !selectedKey) restoreInput(activeInput);
-          render(activeInput);
-          applyInline(activeInput);
-        };
-      }
+      ensureWorker();
       pendingQueries.set(id, query.toLowerCase());
       worker.postMessage({ id, input: query });
     }, 80);
   }
+
+  setTimeout(() => {
+    if (!getSuggestionPreferences().ai || worker) return;
+    const warm = () => {
+      if (getSuggestionPreferences().ai && !worker) ensureWorker().postMessage({ type:'warm' });
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout:3000 });
+    else warm();
+  }, 2000);
 
   window.addEventListener('glint:suggestion-preferences', () => {
     if (!getSuggestionPreferences().ai) {

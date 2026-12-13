@@ -1,5 +1,8 @@
-let model, ngrams, wordModel, spellingIndex, queries, topicSet, topicPopularity, firstWords, loading;
+let model, ngrams, wordModel, bridge, spellingIndex, queries, topicSet, topicPopularity, firstWords, largeIndex, neuralWords, loading, enrichmentLoading, enrichmentReady = false, latestId;
 const cache = new Map();
+const largePartitions = new Map();
+const largePartitionLoads = new Map();
+let largePartitionRows = 0;
 const alphabet = ' abcdefghijklmnopqrstuvwxyz0123456789-?';
 function decodeNgrams(buffer) {
   const view = new DataView(buffer), bytes = new Uint8Array(buffer);
@@ -27,6 +30,20 @@ function decodeNgrams(buffer) {
   const base = Float32Array.from({ length: alphabet.length }, (_, i) =>
     (lookupCount(levels[0], i + 1 + 40) + .5) / (total + .5 * alphabet.length));
   return { levels, base };
+}
+function decodeNeuralWords(buffer) {
+  const view = new DataView(buffer), bytes = new Uint8Array(buffer);
+  if (String.fromCharCode(...bytes.subarray(0, 5)) !== 'GLNW1') throw Error('invalid neural word model');
+  const count = view.getUint32(5, true), dimensions = view.getUint32(9, true);
+  const vocabBytes = view.getUint32(13, true), offset = 25;
+  if (count < 2 || count > 100000 || dimensions < 8 || dimensions > 256 ||
+      offset + vocabBytes + count * dimensions * 2 !== buffer.byteLength) throw Error('invalid neural word model length');
+  const vocabulary = new TextDecoder().decode(bytes.subarray(offset, offset + vocabBytes)).trimEnd().split('\n');
+  if (vocabulary.length !== count) throw Error('invalid neural vocabulary');
+  const input = new Int8Array(buffer, offset + vocabBytes, count * dimensions);
+  const output = new Int8Array(buffer, offset + vocabBytes + input.length, count * dimensions);
+  return { vocabulary, ids:new Map(vocabulary.map((word, index) => [word, index])),
+    input, output, dimensions, inputScale:view.getFloat32(17, true), outputScale:view.getFloat32(21, true) };
 }
 function lookupCount(level, key) {
   const keys = level.keys;
@@ -91,8 +108,9 @@ async function load() {
     fetch('/models/glinter-words.json.gz').then(async r => {
       if (!r.ok || !r.body || typeof DecompressionStream === 'undefined') throw Error('word model unavailable');
       return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
-    })
-  ]).then(async ([corpusResult, topicsResult, simpleResult, popularityResult, ngramResult, wordsResult]) => {
+    }),
+    fetch('/models/glinter-large-index.json').then(r => { if (!r.ok) throw Error('large index unavailable'); return r.json(); })
+  ]).then(async ([corpusResult, topicsResult, simpleResult, popularityResult, ngramResult, wordsResult, largeResult]) => {
     if (corpusResult.status !== 'fulfilled') throw Error('corpus unavailable');
     const topics = topicsResult.status === 'fulfilled' ? topicsResult.value : [];
     const simpleTopics = simpleResult.status === 'fulfilled' ? simpleResult.value : [];
@@ -112,6 +130,7 @@ async function load() {
       }
     }
     wordModel = wordsResult.status === 'fulfilled' ? wordsResult.value : null;
+    largeIndex = largeResult.status === 'fulfilled' && largeResult.value?.schemaVersion === 1 ? largeResult.value : null;
     queries = mergeSorted([corpusResult.value, topics, simpleTopics]);
     topicSet = new Set(topics.concat(simpleTopics));
     topicPopularity = popularityResult.status === 'fulfilled' ? popularityResult.value : {};
@@ -120,8 +139,59 @@ async function load() {
       const word = query.split(/[\s?]/, 1)[0];
       if (word.length > 2) firstWords.set(word, (firstWords.get(word) || 0) + 1);
     }
+    enrichmentLoading = Promise.allSettled([
+    fetch('/models/glinter-neural-words.bin.gz').then(async r => {
+      if (!r.ok || !r.body || typeof DecompressionStream === 'undefined') throw Error('neural word model unavailable');
+      return decodeNeuralWords(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    }),
+    fetch('/models/glinter-bridge.json.gz').then(async r => {
+      if (!r.ok || !r.body || typeof DecompressionStream === 'undefined') throw Error('word bridge unavailable');
+      return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+    })
+    ]).then(([neuralResult, bridgeResult]) => {
+      neuralWords = neuralResult.status === 'fulfilled' ? neuralResult.value : null;
+      bridge = bridgeResult.status === 'fulfilled' ? bridgeResult.value : null;
+      enrichmentReady = true;
+    });
   });
   return loading;
+}
+function largePartitionKey(key) {
+  if (!largeIndex || key.length < 2) return null;
+  for (let length = Math.min(key.length, 20); length >= 2; length--) {
+    const prefix = key.slice(0, length);
+    if (largeIndex.ranges[prefix]) return prefix;
+  }
+  return null;
+}
+async function fetchLargePartition(prefix) {
+  if (!prefix) return [];
+  if (largePartitions.has(prefix)) {
+    const cached = largePartitions.get(prefix);
+    largePartitions.delete(prefix);
+    largePartitions.set(prefix, cached);
+    return cached;
+  }
+  if (largePartitionLoads.has(prefix)) return largePartitionLoads.get(prefix);
+  const pending = (async () => {
+    const [offset, length] = largeIndex.ranges[prefix];
+    const response = await fetch(largeIndex.file, { headers:{ Range:`bytes=${offset}-${offset + length - 1}` } });
+    if (response.status !== 206 || !response.body || typeof DecompressionStream === 'undefined') return [];
+    const text = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text();
+    const rows = text.trimEnd().split('\n');
+    largePartitions.set(prefix, rows);
+    largePartitionRows += rows.length;
+    while (largePartitions.size > 8 || largePartitionRows > 30000) {
+      const oldest = largePartitions.keys().next().value;
+      if (oldest === prefix && largePartitions.size === 1) break;
+      largePartitionRows -= largePartitions.get(oldest).length;
+      largePartitions.delete(oldest);
+    }
+    return rows;
+  })();
+  largePartitionLoads.set(prefix, pending);
+  try { return await pending; }
+  finally { largePartitionLoads.delete(prefix); }
 }
 function nextCharacter(prefix) {
   const m = model, alphabet = m.alphabet;
@@ -347,14 +417,71 @@ function generatedSuggestions(key) {
   return context.slice(0, 8).map(([suffix]) => `${key.trim()} ${suffix}`)
     .filter(text => text.length <= 80 && queries[lowerBound(queries, text)] !== text).slice(0, 5);
 }
-function rankCandidates(key, probabilities) {
+function neuralContext(words) {
+  if (!neuralWords) return null;
+  const { ids, input, dimensions } = neuralWords;
+  const known = words.slice(-3).map(word => ids.get(word) || 0).filter(Boolean);
+  if (!known.length) return null;
+  const vector = new Float32Array(dimensions);
+  for (const id of known) {
+    const offset = id * dimensions;
+    for (let i = 0; i < dimensions; i++) vector[i] += input[offset + i] / known.length;
+  }
+  return vector;
+}
+function neuralWordScore(context, word) {
+  if (!context || !neuralWords) return -Infinity;
+  const id = neuralWords.ids.get(word);
+  if (!id) return -Infinity;
+  const { output, dimensions } = neuralWords;
+  let score = 0;
+  const offset = id * dimensions;
+  for (let i = 0; i < dimensions; i++) score += context[i] * output[offset + i];
+  return score * neuralWords.inputScale * neuralWords.outputScale;
+}
+function neuralCompletions(key) {
+  if (!neuralWords || !bridge || !/^[a-z ]+$/.test(key) || key.length < 7 || /\s$/.test(key)) return [];
+  const words = key.split(' '), typed = words.at(-1);
+  const partial = typed.length <= 2 || (!neuralWords.ids.has(typed) && typed.length <= 4) ? typed : '';
+  const contextWords = partial ? words.slice(0, -1) : words;
+  const last = contextWords.at(-1);
+  if (!last || !(neuralWords.ids.has(last) || wordModel?.vocabulary[last])) return [];
+  const context = neuralContext(contextWords);
+  if (!context) return [];
+  const candidates = new Map();
+  for (const [word, count] of bridge[last] || []) candidates.set(word, count);
+  const curated = new Map(wordModel?.next[last] || []);
+  for (const [word, count] of wordModel?.next[contextWords.slice(-2).join(' ')] || []) {
+    candidates.set(word, Math.max(count, candidates.get(word) || 0));
+  }
+  // Score only observed continuation candidates. A full vocabulary scan on
+  // each keypress was slow and produced syntactically implausible completions.
+  const ranked = [];
+  for (const [word, count] of candidates) {
+    if (count < 3 || (partial && !word.startsWith(partial)) ||
+        (curated.size && (curated.get(word) || 0) < 2) ||
+        !/^[a-z]{3,}$/.test(word) || word === last ||
+        /^(the|and|for|from|with|into|that|this|are|was|were|has|had|not|can|but|you|your)$/.test(word)) continue;
+    const learned = neuralWordScore(context, word);
+    if (Number.isFinite(learned)) ranked.push([word,
+      learned + Math.log1p(count) * .2 + Math.log1p(curated.get(word) || 0) * 2.5, count]);
+  }
+  ranked.sort((a, b) => b[1] - a[1]);
+  return ranked.slice(0, 3).map(([word]) => partial ? `${key.slice(0, -partial.length)}${word}` : `${key} ${word}`);
+}
+function rankCandidates(key, probabilities, extra = []) {
   const candidates = [], continuations = new Map();
-  for (let i = lowerBound(queries, key); i < queries.length && queries[i].startsWith(key); i++) {
-    const query = queries[i];
-    if (query === key || /\b(?:[a-z] ){3,}[a-z]\b/.test(query)) continue;
+  const addCandidate = (query, expanded) => {
+    if (query === key || /\b(?:[a-z] ){3,}[a-z]\b/.test(query)) return;
     const word = query.slice(key.length).trimStart().split(/[\s?]/, 1)[0];
     continuations.set(word, (continuations.get(word) || 0) + 1);
-    candidates.push({ text: query, word });
+    candidates.push({ text: query, word, expanded });
+  };
+  for (let i = lowerBound(queries, key); i < queries.length && queries[i].startsWith(key); i++) {
+    addCandidate(queries[i], false);
+  }
+  for (let i = lowerBound(extra, key); i < extra.length && extra[i].startsWith(key); i++) {
+    addCandidate(extra[i], true);
   }
   const question = /^(how|what|when|where|who|why|which)\s/.test(key);
   for (const candidate of candidates) {
@@ -363,7 +490,7 @@ function rankCandidates(key, probabilities) {
     const popularity = Math.log1p(topicPopularity[query] || 0) * .015;
     const topicBoost = topicSet.has(query) ? (question ? -.12 : .04) : 0;
     candidate.score = probability + Math.log1p(continuations.get(candidate.word)) * .025 +
-      popularity + topicBoost - query.length * .001;
+      popularity + topicBoost - query.length * .001 - (candidate.expanded ? .012 : 0);
   }
   candidates.sort((a, b) => b.score - a.score || a.text.localeCompare(b.text));
   const selected = [], groups = new Map();
@@ -376,23 +503,12 @@ function rankCandidates(key, probabilities) {
   }
   return selected;
 }
-self.onmessage = async ({ data }) => {
-  if (data.type === 'stop') { cache.clear(); return; }
-  const { id, input } = data;
-  if (!input || input.length < 2 || input.length > 160 || /[:/]/.test(input) ||
-      /^(how|what|when|where|who|why|which)(\s+(is|are|to|do|does|the|a|an))*\s*$/i.test(input)) {
-    return self.postMessage({ id, suggestions: [], elapsed: 0 });
-  }
-  const start = performance.now();
-  try {
-    await load();
-    const key = input.trim().toLowerCase();
-    if (cache.has(key)) return self.postMessage({ id, suggestions: cache.get(key), elapsed: performance.now() - start });
-    const probabilities = ngrams ? ngramProbabilities(key) : model ? nextCharacter(key) : null;
-    const retrieved = rankCandidates(key, probabilities);
+function suggest(input, key, probabilities, expanded = []) {
+    const retrieved = rankCandidates(key, probabilities, expanded);
     const corrected = correctedQueries(input);
     const generated = generatedSuggestions(corrected[0] || key);
     const completedWords = wordCompletions(key);
+    const neuralGenerated = neuralCompletions(key);
     const suggestions = [];
     const add = text => { if (text && !suggestions.includes(text) && suggestions.length < 5) suggestions.push(text); };
     const prefixCompletion = corrected[0]?.startsWith(key);
@@ -419,6 +535,14 @@ self.onmessage = async ({ data }) => {
       }
       for (const match of retrieved) add(match);
     } else {
+      if (lastWord.length <= 2 && neuralGenerated.length && key.includes(' ')) add(neuralGenerated[0]);
+      // A complete known word is usually followed by a word boundary. A
+      // prefix match that merely extends that word (sky -> skyway) should
+      // not outrank a contextual continuation (sky -> sky blue).
+      if ((wordModel?.vocabulary[lastWord] || 0) > 20 &&
+          retrieved[0]?.[key.length] !== ' ' && retrieved[0]?.[key.length] !== '?') {
+        for (const match of neuralGenerated.slice(0, 1)) add(match);
+      }
       if (prefixCompletion && key.startsWith('how to ')) {
         add(corrected[0]);
         for (const match of retrieved.slice(0, 1)) add(match);
@@ -426,12 +550,45 @@ self.onmessage = async ({ data }) => {
       if (retrieved.length < 3 || (prefixCompletion && key.startsWith('how to '))) {
         for (const match of generated) add(match);
       }
-      if (retrieved.length < 3) for (const match of completedWords) add(match);
+      if (retrieved.length < 3) for (const match of neuralGenerated) add(match);
+      if (retrieved.length < 3 && !(wordModel?.vocabulary[lastWord] > 3)) {
+        for (const match of completedWords) add(match);
+      }
       for (const match of retrieved) add(match);
     }
     if (!suggestions.length && queries[lowerBound(queries, key)] !== key) {
       for (const term of typoSuggestions(key)) { add(term); for (const match of rankCandidates(term, null).slice(0, 2)) add(match); }
     }
+    return suggestions;
+}
+self.onmessage = async ({ data }) => {
+  if (data.type === 'warm') { try { await load(); } catch { /* local suggestions remain available */ } return; }
+  if (data.type === 'stop') { cache.clear(); latestId = null; return; }
+  const { id, input } = data;
+  latestId = id;
+  if (!input || input.length < 2 || input.length > 160 || /[:/]/.test(input) ||
+      /^(how|what|when|where|who|why|which)(\s+(is|are|to|do|does|the|a|an))*\s*$/i.test(input)) {
+    return self.postMessage({ id, suggestions: [], elapsed: 0 });
+  }
+  const start = performance.now();
+  try {
+    await load();
+    const key = input.trim().toLowerCase();
+    if (cache.has(key)) return self.postMessage({ id, suggestions: cache.get(key), elapsed: performance.now() - start });
+    const probabilities = ngrams ? ngramProbabilities(key) : model ? nextCharacter(key) : null;
+    const prefix = largePartitionKey(key);
+    let expanded = prefix ? largePartitions.get(prefix) : null;
+    if ((prefix && !expanded) || !enrichmentReady) {
+      const preliminary = suggest(input, key, probabilities);
+      self.postMessage({ id, suggestions:preliminary, partial:true, elapsed:performance.now() - start });
+    }
+    if (prefix && !expanded) {
+      try { expanded = await fetchLargePartition(prefix); }
+      catch { expanded = []; }
+    }
+    if (!enrichmentReady) await enrichmentLoading;
+    if (latestId !== id) return;
+    const suggestions = suggest(input, key, probabilities, expanded || []);
     cache.set(key, suggestions);
     if (cache.size > 100) cache.delete(cache.keys().next().value);
     self.postMessage({ id, suggestions, elapsed: performance.now() - start });

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "collectedAt": "2026-12-13",
+  "source": "https://huggingface.co/datasets/hotchpotch/wikipedia-english-ir-simulated-search-queries",
+  "revision": "b697bec9cf01849cde3282da3e51f00bcceeab61",
+  "license": "CC BY-SA 4.0; GFDL where applicable; see source card",
+  "selection": "mode=direct, clean_or_noisy=clean, normalized format and length filters; exact duplicates removed",
+  "inputShards": [
+    {
+      "name": "glinter-shard-1.parquet",
+      "sha256": "60eebc165992cd636bcb3de7924346c065bce2d5914465aefe549fce87b3a89b"
+    },
+    {
+      "name": "glinter-shard-2.parquet",
+      "sha256": "6d01b5c60bb161ea67fd501018ca23feb31d5a319bbaf09338f30aedf295e523"
+    },
+    {
+      "name": "glinter-shard-3.parquet",
+      "sha256": "8f5bb39e02d7b3234ef56f4720e367dcb0f5b2d9a7e636ccb2242f732fd74671"
+    },
+    {
+      "name": "glinter-shard-4.parquet",
+      "sha256": "3540ee61363dbbf05b70a7fa0172486bfc10e5bc66136af101b12d3b9d232b7e"
+    }
+  ],
+  "sourceRowsSelected": 1339623,
+  "trainingQueries": 1313074,
+  "validationQueries": 13365,
+  "testQueries": 13184,
+  "rejected": {
+    "format": 18480,
+    "existing": 41,
+    "frozen_old": 154
+  },
+  "prefixGroups": 3202,
+  "binaryBytes": 20434863,
+  "indexBytes": 85967
+}
