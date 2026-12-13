@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "collectedAt": "2026-12-13",
+  "source": "https://huggingface.co/datasets/amazon/AmazonQAC",
+  "revision": "975cbfac4623ffb054c59631e06e39d0831e47fb",
+  "license": "CDLA-Permissive-2.0",
+  "trainingShardSha256": "e85da4eef6e7f9dfabc51d47a417e6583d2049715508968c4c33e61488214021",
+  "officialTestSha256": "0cc23fb9d7d63e2681bddbc47d57b44774f7fc90d5da448e91aea17f0b78b3d4",
+  "selection": "second shard; popularity >=5; normalized and PII-pattern filtered; previous corpora, frozen validation and official test terms excluded",
+  "selectedQueries": 2250000,
+  "trainingQueries": 2227535,
+  "validationQueries": 22465,
+  "officialTestTermsExcluded": 16635,
+  "rejected": {
+    "official_test": 8148,
+    "existing": 1589717,
+    "format_or_pii": 3306
+  },
+  "prefixGroups": 6675,
+  "binaryBytes": 17453200,
+  "indexBytes": 162598
+}

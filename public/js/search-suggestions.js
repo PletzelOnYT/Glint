@@ -35,6 +35,23 @@ function removeSuggestionHistory(key, text) {
   const next = (Array.isArray(saved) ? saved : []).filter(item => item.text !== text);
   localStorage.setItem(key, JSON.stringify(next));
 }
+function updateVisitIdentity(url, favicon, title) {
+  const saved = readSuggestionJson(GLINT_VISIT_HISTORY, []);
+  if (!Array.isArray(saved)) return;
+  const item = saved.find(row => row.text === url);
+  if (!item || !favicon?.startsWith('/favicon-proxy?')) return;
+  item.favicon = favicon;
+  if (title) item.title = title.slice(0, 160);
+  localStorage.setItem(GLINT_VISIT_HISTORY, JSON.stringify(saved));
+}
+function removeSuggestion(item) {
+  if (item.source === 'history') {
+    removeSuggestionHistory(GLINT_VISIT_HISTORY, item.destinationUrl || item.text);
+    if (item.type === 'search') removeSuggestionHistory(GLINT_SEARCH_HISTORY, item.text);
+  } else if (item.source === 'searches') {
+    removeSuggestionHistory(GLINT_SEARCH_HISTORY, item.text);
+  }
+}
 function suggestionCandidates(input) {
   const q = input.toLowerCase(), pref = getSuggestionPreferences(), results = [];
   const add = item => { if (item.text.toLowerCase().includes(q)) results.push(item); };
@@ -44,7 +61,8 @@ function suggestionCandidates(input) {
       if (extracted) add({ ...item, text:extracted.query, destinationUrl:item.text, type:'search', source:'history' });
       else {
         const tab = Object.values(window.tabs || {}).find(tab => tab.url === item.text);
-        add({ ...item, favicon: tab?.favicon || item.favicon, title: tab?.title, type:'history', source:'history' });
+        add({ ...item, favicon: tab?.favicon || item.favicon, title: tab?.title || item.title,
+          type:'history', source:'history' });
       }
     }
     for (const tab of Object.values(window.tabs || {})) if (/^https?:/.test(tab.url || '')) {
@@ -76,7 +94,8 @@ function suggestionCandidates(input) {
 window.glintSuggestions = { getPreferences:getSuggestionPreferences, setPreference:setSuggestionPreference,
   recordSearch:text=>recordSuggestionHistory(GLINT_SEARCH_HISTORY,text),
   recordVisit:text=>recordSuggestionHistory(GLINT_VISIT_HISTORY,text),
-  candidates:suggestionCandidates, remove:item=>removeSuggestionHistory(item.source==='searches'?GLINT_SEARCH_HISTORY:GLINT_VISIT_HISTORY,item.destinationUrl || item.text) };
+  updateVisitIdentity,
+  candidates:suggestionCandidates, remove:removeSuggestion };
 
 document.addEventListener('DOMContentLoaded', () => {
   let worker, timer, requestId = 0, activeInput = null, selectedKey = null, rows = [];
@@ -124,7 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const selected = rows.find(row => keyOf(row) === selectedKey);
       if (event.key === 'Enter' && selected) { event.preventDefault(); event.stopImmediatePropagation(); choose(selected, input); return; }
       if (event.key === 'Delete' && event.shiftKey && selected &&
-          (selected.type === 'search' || selected.source === 'history')) {
+          (selected.source === 'history' || selected.source === 'searches')) {
         event.preventDefault(); event.stopImmediatePropagation();
         window.glintSuggestions.remove(selected);
         selectedKey = null;
@@ -174,7 +193,7 @@ document.addEventListener('DOMContentLoaded', () => {
     close(false);
     input.value = row.text;
     window.handleSearch(row.destinationUrl || row.text, window.activeTabId || 'newtab');
-    if (row.type === 'search' || row.type === 'ai' || row.type === 'search-action') {
+    if (row.type === 'search' || row.type === 'ai' || row.type === 'tail' || row.type === 'search-action') {
       window.glintSuggestions.recordSearch(row.text);
     }
   }
@@ -223,20 +242,36 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateItem(item, row, query) {
     item.dataset.key = keyOf(row);
     const [icon, copy] = item.children;
-    if (item.dataset.type !== row.type || item.dataset.favicon !== (row.favicon || '')) {
+    if (item.dataset.type !== row.type || item.dataset.source !== (row.source || '') ||
+        item.dataset.favicon !== (row.favicon || '')) {
       icon.replaceChildren();
       if (row.type === 'history' && row.favicon) {
         const img = document.createElement('img'); img.src = row.favicon; img.alt = ''; icon.append(img);
       } else if (row.type === 'internal') {
         const img = document.createElement('img'); img.src = '/images/logo.png'; img.alt = ''; icon.append(img);
-      } else icon.innerHTML = row.type === 'history' ? historyIcon : searchIcon;
+      } else icon.innerHTML = row.type === 'history' || row.source === 'history' ? historyIcon : searchIcon;
       item.dataset.type = row.type;
+      item.dataset.source = row.source || '';
       item.dataset.favicon = row.favicon || '';
     }
     const label = copy.firstElementChild;
-    const text = row.title || row.text;
+    const text = row.tail?.display || row.title || row.text;
     const highlight = query.toLowerCase();
-    if (item.dataset.label !== text || item.dataset.highlight !== highlight) {
+    const tailPrefix = row.tail?.prefix || '';
+    if (item.dataset.label !== text || item.dataset.highlight !== highlight ||
+        item.dataset.tailPrefix !== tailPrefix) {
+      if (row.tail && text.toLowerCase().startsWith(tailPrefix.toLowerCase())) {
+        const ellipsis = document.createElement('span');
+        ellipsis.className = 'glint-tail-ellipsis';
+        ellipsis.textContent = '…';
+        const prefix = document.createElement('span');
+        prefix.className = 'glint-tail-prefix';
+        prefix.textContent = text.slice(0, tailPrefix.length);
+        const completion = document.createElement('strong');
+        completion.textContent = text.slice(tailPrefix.length).trimStart();
+        label.replaceChildren(ellipsis, prefix, completion);
+        item.setAttribute('aria-label', row.text);
+      } else {
       const match = text.toLowerCase().indexOf(highlight);
       if (match >= 0 && highlight) {
         const strong = document.createElement('strong');
@@ -244,8 +279,11 @@ document.addEventListener('DOMContentLoaded', () => {
         label.replaceChildren(document.createTextNode(text.slice(0, match)), strong,
           document.createTextNode(text.slice(match + highlight.length)));
       } else label.textContent = text;
+      item.removeAttribute('aria-label');
+      }
       item.dataset.label = text;
       item.dataset.highlight = highlight;
+      item.dataset.tailPrefix = tailPrefix;
     }
     let secondary = copy.querySelector('small');
     if (row.title) {
@@ -276,10 +314,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function applyInline(input) {
+    if (rows.some(row => row.type === 'tail')) { if (inlineKey) restoreInput(input); return; }
     if (selectedKey || composing || document.activeElement !== input || userText.length < 3 ||
         /[:/]/.test(userText) || /\s$/.test(userText) || !originalSelection ||
         originalSelection.start !== userText.length || originalSelection.end !== userText.length) return;
-    const row = rows.find(candidate => candidate.type !== 'search-action' &&
+    const row = rows.find(candidate => candidate.type !== 'search-action' && candidate.type !== 'tail' &&
       candidate.text.toLowerCase().startsWith(userText.toLowerCase()) && candidate.text.length > userText.length);
     if (!row) { if (inlineKey) restoreInput(input); return; }
     if (inlineKey === keyOf(row) && input.value === row.text) return;
@@ -288,7 +327,7 @@ document.addEventListener('DOMContentLoaded', () => {
     inlineKey = keyOf(row);
   }
 
-  function mergeRows(query, predictions) {
+  function mergeRows(query, predictions, tails = {}) {
     const seen = new Set();
     const next = [];
     const add = row => {
@@ -299,10 +338,11 @@ document.addEventListener('DOMContentLoaded', () => {
     for (const row of window.glintSuggestions.candidates(query)) add(row);
     const predicted = predictions === null
       ? rows.filter(row => row.type === 'ai' && row.text.toLowerCase().startsWith(query.toLowerCase()))
-      : predictions.map(text => ({ text, type: 'ai' }));
+      : predictions.map(text => ({ text, type: tails?.[text] ? 'tail' : 'ai', tail:tails?.[text] }));
     // Keep existing matching predictions in place when a new worker result arrives.
     if (predictions !== null) {
-      const retained = rows.filter(row => row.type === 'ai' && predicted.some(item => item.text === row.text));
+      const retained = rows.filter(row => (row.type === 'ai' || row.type === 'tail') &&
+        predicted.some(item => item.text === row.text));
       for (const row of retained) add(row);
     }
     for (const row of predicted) add(row);
@@ -319,12 +359,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!data.partial) pendingQueries.delete(data.id);
       if (predictedQuery && !data.error && !data.partial) {
         predictionCache.delete(predictedQuery);
-        predictionCache.set(predictedQuery, data.suggestions);
+        predictionCache.set(predictedQuery, { suggestions:data.suggestions, tails:data.tails || {} });
         if (predictionCache.size > 100) predictionCache.delete(predictionCache.keys().next().value);
       }
       if (data.id !== requestId || !activeInput || !getSuggestionPreferences().ai) return;
       const previousSelection = selectedKey;
-      mergeRows(userText.trim(), data.suggestions);
+      mergeRows(userText.trim(), data.suggestions, data.tails);
       if (previousSelection && !selectedKey) restoreInput(activeInput);
       render(activeInput);
       applyInline(activeInput);
@@ -346,7 +386,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!query) { close(); return; }
     const cached = predictionCache.get(query.toLowerCase());
     const previousSelection = selectedKey;
-    mergeRows(query, cached || null);
+    mergeRows(query, cached?.suggestions || null, cached?.tails);
     if (previousSelection && !selectedKey) restoreInput(input);
     render(input);
     applyInline(input);

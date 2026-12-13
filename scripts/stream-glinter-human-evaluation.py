@@ -2,6 +2,7 @@
 
 Usage: python3 scripts/stream-glinter-human-evaluation.py test FILE.parquet [LIMIT]
        python3 scripts/stream-glinter-human-evaluation.py train FILE.parquet [LIMIT]
+       python3 scripts/stream-glinter-human-evaluation.py train-extra FILE.parquet [LIMIT]
 The test file is for final evaluation only; never use its rows for training.
 """
 import json
@@ -18,11 +19,12 @@ def main(split, path, limit):
     eligible = None
     if split == 'test':
         cursor = con.execute('SELECT prefix, final_search_term FROM read_parquet(?)', [path])
-    elif split == 'train':
+    elif split in ('train', 'train-extra'):
         models = Path(__file__).resolve().parents[1] / 'public/models'
-        index = json.loads((models / 'glinter-human-index.json').read_text())['ranges']
+        stem = 'glinter-human-extra' if split == 'train-extra' else 'glinter-human'
+        index = json.loads((models / f'{stem}-index.json').read_text())['ranges']
         eligible = set()
-        with (models / 'glinter-human.bin').open('rb') as source:
+        with (models / f'{stem}.bin').open('rb') as source:
             for offset, length, _ in index.values():
                 source.seek(offset)
                 eligible.update(line.rsplit('\t', 1)[0] for line in
@@ -36,7 +38,7 @@ def main(split, path, limit):
             final = (raw_final or '').lower().strip()
             if eligible is not None and final not in eligible:
                 continue
-            if split == 'train':
+            if split != 'test':
                 prefixes = raw_prefix or []
                 if not prefixes:
                     continue

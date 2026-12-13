@@ -1469,6 +1469,10 @@ body.dragging {
 .glint-suggestion-copy { display: flex; min-width: 0; flex-direction: column; }
 .glint-suggestion-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glint-suggestion-label strong { font-weight: 700; }
+.glint-suggestion-label:has(.glint-tail-ellipsis) { display: flex; align-items: baseline; }
+.glint-tail-ellipsis { flex: 0 0 24px; color: var(--text-secondary); }
+.glint-tail-prefix { white-space: pre; }
+.glint-tail-prefix + strong { margin-left: 4px; }
 .glint-suggestion-copy small { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; font: 12px Arial, sans-serif; }
 
 .toolbar:has(.address-bar-input:focus) { z-index: 1001; }

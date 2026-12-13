@@ -56,7 +56,7 @@ retrieval indexes, and learned neural weights are distinct. Do not count phrase
 records as neural parameters or claim that retrieved phrases were generated.
 Keep local typed text and browsing history out of training and external AI calls.
 
-The pinned AmazonQAC source, preparation script, frozen validation fixture,
+The pinned AmazonQAC shards, preparation scripts, frozen validation fixtures,
 official test split, incremental neural checkpoint, and streaming evaluation
 scripts are documented in `docs/glinter-datasets.md`. Check source licenses and
 privacy before incorporating more data. Keep official test terms out of the

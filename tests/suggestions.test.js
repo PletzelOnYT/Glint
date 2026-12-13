@@ -62,12 +62,19 @@ test('recognized search URLs display decoded queries and retain their destinatio
   const rows=window.glintSuggestions.candidates('apple maps');
   assert.equal(rows.filter(row=>row.text==='apple maps').length,1);
   assert.equal(rows[0].type,'search');
+  assert.equal(rows[0].source,'history');
   assert.equal(rows[0].destinationUrl,destination);
   window.glintSuggestions.remove(rows[0]);
-  assert.ok(!window.glintSuggestions.candidates('apple maps').some(row=>row.destinationUrl===destination));
+  assert.ok(!window.glintSuggestions.candidates('apple maps').some(row=>row.text==='apple maps'));
 });
 test('history deletion and invalid stored data are safe', () => {
   const {window,storage}=context();
+  window.glintSuggestions.recordVisit('https://example.com/docs');
+  window.glintSuggestions.updateVisitIdentity('https://example.com/docs',
+    '/favicon-proxy?url=example', 'Example documentation');
+  const website=window.glintSuggestions.candidates('example.com/docs').find(x=>x.type==='history');
+  assert.equal(website.favicon,'/favicon-proxy?url=example');
+  assert.equal(website.title,'Example documentation');
   window.glintSuggestions.recordSearch('search example');
   const row=window.glintSuggestions.candidates('search example').find(x=>x.type==='search');
   window.glintSuggestions.remove(row);
@@ -136,6 +143,8 @@ test('Glinter loads the compressed local character model and keeps warm predicti
   const large=readFileSync(new URL('../public/models/glinter-large.bin', import.meta.url));
   const humanIndex=JSON.parse(readFileSync(new URL('../public/models/glinter-human-index.json', import.meta.url)));
   const human=readFileSync(new URL('../public/models/glinter-human.bin', import.meta.url));
+  const extraIndex=JSON.parse(readFileSync(new URL('../public/models/glinter-human-extra-index.json', import.meta.url)));
+  const extra=readFileSync(new URL('../public/models/glinter-human-extra.bin', import.meta.url));
   const files=Object.fromEntries(['glinter-model','queries','topics','simple-topics','topic-popularity']
     .map(name=>[name,JSON.parse(readFileSync(new URL(`../public/models/${name}.json`,import.meta.url)))]));
   const messages=[];
@@ -146,8 +155,10 @@ test('Glinter loads the compressed local character model and keeps warm predicti
       url.endsWith('glinter-words.json.gz')?new Response(compressedWords):
       url.endsWith('glinter-large-index.json')?{ok:true,json:async()=>index}:
       url.endsWith('glinter-human-index.json')?{ok:true,json:async()=>humanIndex}:
+      url.endsWith('glinter-human-extra-index.json')?{ok:true,json:async()=>extraIndex}:
       url.endsWith('glinter-large.bin')?new Response(large.subarray(...(()=>{const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);return [Number(a),Number(b)+1]})()),{status:206}):
       url.endsWith('glinter-human.bin')?new Response(human.subarray(...(()=>{const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);return [Number(a),Number(b)+1]})()),{status:206}):
+      url.endsWith('glinter-human-extra.bin')?new Response(extra.subarray(...(()=>{const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);return [Number(a),Number(b)+1]})()),{status:206}):
       {ok:true,json:async()=>files[url.split('/').pop().replace('.json','')]},
     atob,Float32Array,Float64Array,Uint32Array,Uint8Array,Int8Array,DataView,TextDecoder,Response,DecompressionStream,
     Math,performance,Promise,Error});
@@ -164,10 +175,16 @@ test('Glinter loads the compressed local character model and keeps warm predicti
     await sandbox.self.onmessage({data:{id,input}});
     assert.equal(messages.at(-1).suggestions[0],expected);
   }
-  for (const [id,input,expected] of [[7,'best gaming','best gaming laptop'],
+  for (const [id,input,expected] of [[7,'best gaming','best gaming pc'],
     [8,'why is the sky','why is the sky blue'],[9,'why is the sky b','why is the sky blue'],
     [10,'1 gallon','1 gallon water bottle'],[11,'g','gaming laptop']]) {
     await sandbox.self.onmessage({data:{id,input}});
     assert.ok(messages.at(-1).suggestions.includes(expected),`${input}: ${messages.at(-1).suggestions}`);
   }
+  await sandbox.self.onmessage({data:{id:12,input:'how to improve performance on an old laptop'}});
+  const tailResult=messages.at(-1);
+  assert.equal(tailResult.error,undefined);
+  assert.ok(Object.keys(tailResult.tails || {}).length > 0);
+  assert.ok(Object.keys(tailResult.tails).every(text => !text.includes('…') &&
+    tailResult.suggestions.includes(text) && tailResult.tails[text].display === text));
 });

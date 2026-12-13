@@ -12,6 +12,8 @@ BASE = 'https://huggingface.co/datasets/amazon/AmazonQAC/resolve/975cbfac4623ffb
 FILES = {
     'train.parquet': ('train/part-00000-1d4931ef-16a0-4dc1-8034-ddaa3f7ddec6-c000.snappy.parquet',
                       '85ea09504cec52c80bbc84912ae0c1f3c4e274fd55581c2023b573ef6eec780a'),
+    'train-2.parquet': ('train/part-00001-1d4931ef-16a0-4dc1-8034-ddaa3f7ddec6-c000.snappy.parquet',
+                        'e85da4eef6e7f9dfabc51d47a417e6583d2049715508968c4c33e61488214021'),
     'test.parquet': ('test/part-00000-ba5fc3b2-05ee-452d-bf3d-84a2fd6a463a-c000.snappy.parquet',
                      '0cc23fb9d7d63e2681bddbc47d57b44774f7fc90d5da448e91aea17f0b78b3d4')
 }

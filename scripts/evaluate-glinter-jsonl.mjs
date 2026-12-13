@@ -9,9 +9,11 @@ const read = name => readFileSync(new URL(`../${name}`, import.meta.url));
 const corpus = Object.fromEntries(['glinter-model','queries','topics','simple-topics','topic-popularity']
   .map(name=>[name,JSON.parse(read(`public/models/${name}.json`))]));
 const files = Object.fromEntries(['glinter-ngrams.bin.gz','glinter-words.json.gz',
-  'glinter-neural-words.bin.gz','glinter-bridge.json.gz','glinter-large.bin','glinter-human.bin']
+  'glinter-neural-words.bin.gz','glinter-bridge.json.gz','glinter-large.bin','glinter-human.bin',
+  'glinter-human-extra.bin']
   .map(name=>[name,read(`public/models/${name}`)]));
-const indexes = Object.fromEntries(['glinter-large-index.json','glinter-human-index.json']
+const indexes = Object.fromEntries(['glinter-large-index.json','glinter-human-index.json',
+  'glinter-human-extra-index.json']
   .map(name=>[name,JSON.parse(read(`public/models/${name}`))]));
 let latest;
 const sandbox=vm.createContext({

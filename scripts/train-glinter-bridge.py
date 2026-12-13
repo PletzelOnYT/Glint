@@ -38,6 +38,14 @@ def queries():
             source.seek(offset)
             for line in gzip.decompress(source.read(length)).decode().splitlines():
                 yield line.rsplit('\t', 1)[0]
+    extra_index_path = MODELS / 'glinter-human-extra-index.json'
+    if extra_index_path.exists():
+        extra_index = json.loads(extra_index_path.read_text())['ranges']
+        with (MODELS / 'glinter-human-extra.bin').open('rb') as source:
+            for offset, length, _ in extra_index.values():
+                source.seek(offset)
+                for line in gzip.decompress(source.read(length)).decode().splitlines():
+                    yield line.rsplit('\t', 1)[0]
 
 
 for query in queries():

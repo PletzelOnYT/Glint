@@ -41,6 +41,7 @@ function setTabFavicon(tabId, faviconUrl) {
   if (!tabs[tabId]) return;
 
   tabs[tabId].favicon = faviconUrl;
+  window.glintSuggestions?.updateVisitIdentity(tabs[tabId].url, faviconUrl, tabs[tabId].title);
   const tab = document.querySelector(`.tab[data-tab-id="${tabId}"]`);
   if (!tab) return;
 

@@ -10,8 +10,10 @@ const read = name => readFileSync(new URL(name, root));
 const source = (process.env.GLINTER_WORKER ? readFileSync(process.env.GLINTER_WORKER) :
   read('public/js/search-suggestions-worker.js')).toString();
 const split = process.argv.includes('--test') ? 'test' : 'validation';
-const humanMode=process.argv.includes('--human');
-const fixture = JSON.parse(read(humanMode ? 'tests/fixtures/glinter-human-validation.json' :
+const extraMode=process.argv.includes('--human-extra');
+const humanMode=process.argv.includes('--human') || extraMode;
+const fixture = JSON.parse(read(extraMode ? 'tests/fixtures/glinter-human-extra-validation.json' :
+  humanMode ? 'tests/fixtures/glinter-human-validation.json' :
   `tests/fixtures/glinter-large-${split}.json`));
 const corpus = Object.fromEntries(['glinter-model', 'queries', 'topics', 'simple-topics', 'topic-popularity']
   .map(name => [name, JSON.parse(read(`public/models/${name}.json`))]));
@@ -23,6 +25,8 @@ const index = JSON.parse(read('public/models/glinter-large-index.json'));
 const large = read('public/models/glinter-large.bin');
 const humanIndex = JSON.parse(read('public/models/glinter-human-index.json'));
 const human = read('public/models/glinter-human.bin');
+const extraIndex = JSON.parse(read('public/models/glinter-human-extra-index.json'));
+const extra = read('public/models/glinter-human-extra.bin');
 const messages = [];
 const sandbox = vm.createContext({
   self:{postMessage:message=>messages.push(message)},
@@ -33,6 +37,7 @@ const sandbox = vm.createContext({
     if (url.endsWith('glinter-bridge.json.gz')) return new Response(bridge);
     if (url.endsWith('glinter-large-index.json')) return {ok:true,json:async()=>index};
     if (url.endsWith('glinter-human-index.json')) return {ok:true,json:async()=>humanIndex};
+    if (url.endsWith('glinter-human-extra-index.json')) return {ok:true,json:async()=>extraIndex};
     if (url.endsWith('glinter-large.bin')) {
       const [,first,last]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);
       return new Response(large.subarray(Number(first),Number(last)+1),{status:206});
@@ -40,6 +45,10 @@ const sandbox = vm.createContext({
     if (url.endsWith('glinter-human.bin')) {
       const [,first,last]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);
       return new Response(human.subarray(Number(first),Number(last)+1),{status:206});
+    }
+    if (url.endsWith('glinter-human-extra.bin')) {
+      const [,first,last]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);
+      return new Response(extra.subarray(Number(first),Number(last)+1),{status:206});
     }
     return {ok:true,json:async()=>corpus[url.split('/').pop().replace('.json','')]};
   },
@@ -101,7 +110,7 @@ times.sort((a,b)=>a-b);
 const reportArg=process.argv.find(arg=>arg.startsWith('--failure-report='));
 if(reportArg) writeFileSync(reportArg.slice('--failure-report='.length),
   failures.map(row=>JSON.stringify(row)).join('\n')+'\n');
-console.log(JSON.stringify({split,humanMode,cases:cases.length,counts,
+console.log(JSON.stringify({split,humanMode,extraMode,cases:cases.length,counts,
   failureCounts,
   correctCharacterTop1:+(100*correctCharacterTop1/cases.length).toFixed(2),
   correctCharacterTop5:+(100*correctCharacterTop5/cases.length).toFixed(2),
