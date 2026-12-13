@@ -15,6 +15,12 @@ corpus.set('topic-popularity', parse('public/models/topic-popularity.json'));
 const wordsCompressed = read('public/models/glinter-words.json.gz');
 const words = JSON.parse(gunzipSync(wordsCompressed));
 const modelCompressed = read('public/models/glinter-ngrams.bin.gz');
+const neuralCompressed = process.env.GLINTER_NEURAL_WORDS ? readFileSync(process.env.GLINTER_NEURAL_WORDS) : read('public/models/glinter-neural-words.bin.gz');
+const bridgeCompressed = process.env.GLINTER_BRIDGE ? readFileSync(process.env.GLINTER_BRIDGE) : read('public/models/glinter-bridge.json.gz');
+const largeIndex = parse('public/models/glinter-large-index.json');
+const humanIndex = parse('public/models/glinter-human-index.json');
+const largeBinary = read('public/models/glinter-large.bin');
+const humanBinary = read('public/models/glinter-human.bin');
 const excluded = new Set(parse('tests/fixtures/glinter-exclusions.json').queryHashes);
 const heldOut = [...new Set(['queries', 'topics', 'simulated'].flatMap(name => corpus.get(name)))]
   .filter(query => excluded.has(createHash('sha256').update(query).digest('hex')));
@@ -65,15 +71,25 @@ const cleanCases = [...new Set(heldOut.flatMap(query => query.match(/\b[a-z]{5,1
 const messages = [];
 const sandbox = vm.createContext({
   self:{postMessage:message => messages.push(message)},
-  fetch:async url => {
-    if (url.endsWith('.bin.gz')) return new Response(modelCompressed);
-    if (url.endsWith('.json.gz')) return new Response(wordsCompressed);
+  fetch:async (url,options={}) => {
+    if (url.endsWith('glinter-ngrams.bin.gz')) return new Response(modelCompressed);
+    if (url.endsWith('glinter-neural-words.bin.gz')) return new Response(neuralCompressed);
+    if (url.endsWith('glinter-bridge.json.gz')) return new Response(bridgeCompressed);
+    if (url.endsWith('glinter-words.json.gz')) return new Response(wordsCompressed);
+    if (url.endsWith('glinter-large-index.json')) return {ok:true,json:async()=>largeIndex};
+    if (url.endsWith('glinter-human-index.json')) return {ok:true,json:async()=>humanIndex};
+    if (url.endsWith('glinter-large.bin') || url.endsWith('glinter-human.bin')) {
+      const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);
+      const file=url.endsWith('glinter-human.bin')?humanBinary:largeBinary;
+      return new Response(file.subarray(Number(a),Number(b)+1),{status:206});
+    }
     return {ok:true,json:async()=>corpus.get(url.split('/').pop().replace('.json',''))};
   },
-  atob,Float32Array,Float64Array,Uint32Array,Uint8Array,DataView,Response,DecompressionStream,
+  atob,Float32Array,Float64Array,Uint32Array,Uint8Array,Int8Array,DataView,TextDecoder,Response,DecompressionStream,
   Math,performance,Promise,Error
 });
-vm.runInContext(read('public/js/search-suggestions-worker.js').toString(),sandbox);
+vm.runInContext((process.env.GLINTER_WORKER ? readFileSync(process.env.GLINTER_WORKER) :
+  read('public/js/search-suggestions-worker.js')).toString(),sandbox);
 const split = process.argv.includes('--test') ? 'test' : 'validation';
 const chosen = (array, count) => split === 'test' ? array.slice(-count) : array.slice(0, -count);
 const wordCases = chosen(cases, 500), phraseCases = chosen(contextCases, 120);

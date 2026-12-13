@@ -54,7 +54,12 @@ function suggestionCandidates(input) {
     }
   }
   if (pref.searches) for (const item of (Array.isArray(readSuggestionJson(GLINT_SEARCH_HISTORY, [])) ? readSuggestionJson(GLINT_SEARCH_HISTORY, []) : [])) add({ ...item, type:'search', source:'searches' });
-  for (const [text,title] of GLINT_INTERNAL_SUGGESTIONS) add({ text,title,type:'internal',count:1,last:0 });
+  for (const [text,title] of GLINT_INTERNAL_SUGGESTIONS) {
+    if (q.startsWith('glint:') || (q.length >= 3 &&
+        (text.toLowerCase().includes(q) || title.toLowerCase().includes(q)))) {
+      add({ text,title,type:'internal',count:1,last:0 });
+    }
+  }
   const unique = new Map();
   for (const item of results) {
     const key = item.type === 'search' ? `search:${item.text.toLowerCase()}` : `${item.type}:${item.text.toLowerCase()}`;

@@ -1,23 +1,37 @@
 {
   "name": "Glinter neural words",
-  "architecture": "learned 96-dimensional context and target embeddings; negative-sampling next-word ranking",
-  "trainableParameters": 5760000,
-  "vocabularySize": 30000,
+  "architecture": "learned 96-dimensional context and target embeddings; negative-sampling next-word ranking; continued on human search queries",
+  "trainableParameters": 7680000,
+  "vocabularySize": 40000,
   "contextWords": 3,
   "trainingExamples": 1500000,
   "epochs": 4,
   "seed": 2506,
   "negativeSamples": 5,
   "trainingSeconds": 447.1,
-  "validation": {
+  "bytes": 3602831,
+  "fineTuningRuns": 5,
+  "fineTuningExamples": 1200000,
+  "validationHuman": {
+    "examples": 12000,
+    "sampled32Accuracy": 0.3893333333333333,
+    "sampled32Loss": 2.4339354436787324
+  },
+  "validationWiki": {
+    "examples": 12000,
+    "sampled32Accuracy": 0.40908333333333335,
+    "sampled32Loss": 2.2549762741140422
+  },
+  "preFineTuningValidation": {
     "examples": 12000,
     "sampled32Accuracy": 0.34508333333333335,
     "sampled32Loss": 2.4853620529174805
   },
-  "test": {
+  "preFineTuningTest": {
     "examples": 12000,
     "sampled32Accuracy": 0.35025,
     "sampled32Loss": 2.4745521545410156
   },
-  "bytes": 2802566
+  "fineTuningTokensRead": 20072310,
+  "checkpoint": "training/checkpoints/glinter-neural-words-best.npz"
 }

@@ -1,29 +1,49 @@
-# Glinter dataset and training pipeline
+# Glinter datasets and continuous training
 
-The shipped large query set comes from the [Hotchpotch Wikipedia simulated search query dataset](https://huggingface.co/datasets/hotchpotch/wikipedia-english-ir-simulated-search-queries). Its published card lists CC BY-SA 4.0 and GFDL where applicable. These are synthetic Wikipedia-derived queries, not private search logs. The pinned revision, input shard hashes, collection date, filtering counts, and partition counts are recorded in [`glinter-large-source.json`](../public/models/glinter-large-source.json). The older source list and license attributions are in the [model documentation](search-suggestions-model.md).
+## Sources and permissions
 
-Four published Parquet shards were downloaded. Only clean, direct-query rows were considered. Preparation normalizes Unicode and whitespace, limits length and character set, removes exact duplicates and existing runtime phrases, and excludes hashes in the older frozen evaluation fixture. A stable SHA-256 split keeps 1% of the eligible new phrases for validation and 1% for a separate test set **before training**. The test set must remain untouched while tuning. The new source produced 1,313,074 training phrases, 13,365 validation phrases, and 13,184 test phrases.
+The primary new source is [AmazonQAC](https://huggingface.co/datasets/amazon/AmazonQAC), a published dataset of anonymized, human-typed Amazon search sessions under **CDLA Permissive 2.0**. Its card states that personal information was filtered and that terms occurred in at least four different sessions. It is still **shopping-focused US data**, not a general web-search log. Glinter uses one pinned 19,777,475-row training shard, never distributes session IDs or timestamps, and applies further format and personal-data-pattern filters. The official 20,000-row test file is separate; its 16,635 distinct final terms are excluded from the new human training index, though some terms may independently appear in older public corpora. Source revision, SHA-256 hashes, and counts are in [human source metadata](../public/models/glinter-human-source.json).
 
-## Rebuild from the pinned source
+That shard yielded **2,029,477 training phrases** and **20,523 frozen validation phrases** after popularity, privacy, normalization, deduplication, and test exclusions. A separate [Hotchpotch Wikipedia-derived synthetic query set](https://huggingface.co/datasets/hotchpotch/wikipedia-english-ir-simulated-search-queries) contributes 1,313,074 runtime phrases under CC BY-SA 4.0/GFDL where applicable. Its source hashes and disjoint validation/test splits are in [synthetic source metadata](../public/models/glinter-large-source.json). Older Natural Questions, SQuAD, and Wikimedia sources remain attributed in the [model documentation](search-suggestions-model.md). No user's local history or typed text is training data.
 
-Python 3 and about 2 GB of temporary download space are needed. The Node app does not depend on these Python packages.
+MS MARCO Web Search and ORCAS were reviewed but not incorporated because the published data terms are limited to non-commercial research. AmazonQAC provides real typing patterns, but it does not make Glinter current on news, medicine, programming, or other non-shopping topics. Wikipedia data supplements topic coverage rather than serving as the new primary source.
+
+## Reproduce the artifacts
+
+Python 3, about 4 GB of temporary download space, and the training-only requirements are needed. The running Node app does not install Python packages. Checkpoints are in `training/checkpoints` and are committed so later runs can resume.
 
 ```bash
 python3 -m pip install -r scripts/requirements-glinter.txt
-python3 scripts/download-glinter-large.py /tmp/glinter-source
-python3 scripts/prepare-glinter-large.py /tmp/glinter-source/*.parquet
-OPENBLAS_NUM_THREADS=2 python3 scripts/train-glinter-neural-words.py
+python3 scripts/download-glinter-human.py /tmp/glinter-human
+python3 scripts/prepare-glinter-human.py /tmp/glinter-human/train.parquet /tmp/glinter-human/test.parquet
+OPENBLAS_NUM_THREADS=2 python3 scripts/finetune-glinter-neural-words.py 2
 python3 scripts/train-glinter-bridge.py
+node scripts/benchmark-glinter-large.mjs --human
 node scripts/benchmark-glinter-large.mjs
-node scripts/benchmark-glinter-large.mjs --test
 ```
 
-The preparation script checks the frozen evaluation fixtures and refuses to overwrite them with different contents. The download script pins the dataset revision and validates the Parquet magic bytes; the preparation metadata records exact SHA-256 hashes. Rebuilds of the same source use deterministic normalization, splitting, partitioning, and gzip timestamps. The neural trainer records its seed, architecture, sample count, epoch count, duration, validation metrics, and test metrics in [`glinter-neural-words-metadata.json`](../public/models/glinter-neural-words-metadata.json). Train the neural model before the continuation graph: graph entries are limited to its vocabulary. The test metrics are for final reporting, not model selection.
+The preparation script pins source revision and checks frozen validation fixtures. It writes a range-addressable, per-prefix gzip index rather than shipping raw session data. The neural script resumes the best float checkpoint, trains with both human and older queries, evaluates the same two frozen validation splits after each epoch, and retains only an improved candidate. Its state file records runs, epochs, trainable parameters, token counts, accepted/rejected epochs, and validation metrics. The deployed weights are quantized int8. Train the continuation graph **after** fine-tuning because graph entries are limited to the current neural vocabulary.
 
-To incorporate a newer source release, review its license and provenance, pin a new revision in the downloader and preparation script, and create **new** evaluation fixtures without replacing the existing test set. Rebuild the artifacts and compare against the unchanged old fixture before publishing. The runtime reader needs no changes when the indexed binary format stays at schema version 1. Do not use personal search histories or data with research-only redistribution terms. MS MARCO was considered but excluded because its public terms limit use to non-commercial research.
+For targeted development failures, use **training-index queries only**:
 
-## Runtime layout
+```bash
+python3 scripts/stream-glinter-human-evaluation.py train /tmp/glinter-human/train.parquet 20000 \
+  | node scripts/evaluate-glinter-jsonl.mjs --failure-report=/tmp/glinter-dev-failures.jsonl
+GLINTER_HARD_EXAMPLES=/tmp/glinter-dev-failures.jsonl \
+  OPENBLAS_NUM_THREADS=2 python3 scripts/finetune-glinter-neural-words.py 1
+```
 
-`glinter-large-index.json` maps an adaptive prefix to `[byte offset, byte length, row count]` inside `glinter-large.bin`. Each byte range is a separate gzip stream of newline-delimited phrases. The browser fetches only the needed range and keeps a small LRU cache. This lets a 1.3-million-phrase source be served from a 20.4 MB binary without parsing it all into memory. The 2.6 MB compressed bridge graph stores observed next-word counts; those counts are statistical evidence, not trained parameters. The 2.8 MB neural word model stores two quantized 30,000-by-96 embedding matrices, totaling 5,760,000 trained parameters.
+The stream script filters development cases to terms in the training index, which excludes both frozen validation and official test terms. The benchmark categorizes empty results, wrong next characters, wrong next words, and duplicates. Reviewing those categories can guide source selection and training weights. Keep the validation and test fixtures out of targeted training. The official test is for **final reporting after checkpoint selection**:
 
-The corpus remains a weak proxy for real search demand. Synthetic questions can be too niche and do not reflect fresh products, events, or local trends. More phrases alone will not solve those gaps; future datasets should be evaluated for real search relevance and legal reuse before integration.
+```bash
+python3 scripts/stream-glinter-human-evaluation.py test /tmp/glinter-human/test.parquet \
+  | node scripts/evaluate-glinter-jsonl.mjs
+```
+
+The streaming evaluator stores aggregate counts and a bounded latency sample, so it can process millions of rows if time and CPU allow. A full 395-million-session AmazonQAC pass would require roughly 59 GB of source downloads and far more CPU time than this two-vCPU Codespace provides. Tests on a small held-out split are not substitutes for broad human relevance judgments.
+
+## Runtime storage
+
+Both query indexes map adaptive prefixes to `[byte offset, byte length, row count]` in concatenated gzip streams. The worker fetches only the needed HTTP byte ranges and retains at most eight partitions or 30,000 rows from each source. Human phrases include a source popularity score; session IDs and timestamps are discarded. Neural scoring runs locally in a Web Worker. Neither inference nor the training pipeline sends user keystrokes or browsing history to an external service.
+
+To refresh public data later, review permissions and privacy again, pin new source revisions, make **new** validation and test fixtures, and compare against the old frozen sets before publishing. Do not overwrite old held-out fixtures or use a test result to choose a checkpoint.

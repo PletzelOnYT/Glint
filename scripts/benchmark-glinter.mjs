@@ -11,10 +11,12 @@ const corpus = new Map(['glinter-model', 'queries', 'topics', 'simple-topics', '
   .map(name => [name, JSON.parse(read(`public/models/${name}.json`))]));
 const compressed = process.env.GLINTER_MODEL ? readFileSync(process.env.GLINTER_MODEL) : read('public/models/glinter-ngrams.bin.gz');
 const compressedWords = read('public/models/glinter-words.json.gz');
-const compressedBridge = read('public/models/glinter-bridge.json.gz');
-const compressedNeuralWords = read('public/models/glinter-neural-words.bin.gz');
+const compressedBridge = process.env.GLINTER_BRIDGE ? readFileSync(process.env.GLINTER_BRIDGE) : read('public/models/glinter-bridge.json.gz');
+const compressedNeuralWords = process.env.GLINTER_NEURAL_WORDS ? readFileSync(process.env.GLINTER_NEURAL_WORDS) : read('public/models/glinter-neural-words.bin.gz');
 const largeIndex = JSON.parse(read('public/models/glinter-large-index.json'));
 const largeFile = read('public/models/glinter-large.bin');
+const humanIndex = JSON.parse(read('public/models/glinter-human-index.json'));
+const humanFile = read('public/models/glinter-human.bin');
 const fixture = JSON.parse(read(`tests/fixtures/glinter-quality-${process.argv.includes('--test') ? 'test' : 'validation'}.json`));
 
 async function predictor(withNgrams) {
@@ -27,9 +29,14 @@ async function predictor(withNgrams) {
       if (url.endsWith('glinter-bridge.json.gz')) return new Response(compressedBridge);
       if (url.endsWith('glinter-words.json.gz')) return new Response(compressedWords);
       if (url.endsWith('glinter-large-index.json')) return { ok:true, json:async () => largeIndex };
+      if (url.endsWith('glinter-human-index.json')) return { ok:true, json:async () => humanIndex };
       if (url.endsWith('glinter-large.bin')) {
         const [, from, to] = options.headers.Range.match(/bytes=(\d+)-(\d+)/);
         return new Response(largeFile.subarray(Number(from), Number(to) + 1), { status:206 });
+      }
+      if (url.endsWith('glinter-human.bin')) {
+        const [, from, to] = options.headers.Range.match(/bytes=(\d+)-(\d+)/);
+        return new Response(humanFile.subarray(Number(from), Number(to) + 1), { status:206 });
       }
       const name = url.split('/').pop().replace('.json', '');
       return { ok: true, json: async () => corpus.get(name) };
@@ -92,9 +99,9 @@ async function benchmark(label, withNgrams) {
 
 if (process.argv.includes('--probe')) {
   const predict = await predictor(true);
-  for (const input of ['javas', 'computer s', 'how to beco', 'how to lern pythn', 'wether', 'wethr', 'weatehr',
+  for (const input of ['g', 'a', 'javas', 'computer s', 'how to beco', 'how to lern pythn', 'wether', 'wethr', 'weatehr',
     'wheather', 'githb', 'minecarft', 'youtbe', 'resturants near me', 'what is the int',
-    'best gaming', 'why is the sky', 'how do computers']) {
+    'best gaming', 'why is the sky', 'how do computers', 'weather r', '1 gallon', 'guitar c']) {
     const result = await predict(input);
     console.log(input, JSON.stringify(result.suggestions), result.error || '', result.elapsed.toFixed(2));
   }

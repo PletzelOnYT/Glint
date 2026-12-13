@@ -23,6 +23,8 @@ test('preferences persist and history is ranked without leaking into disabled so
   window.glintSuggestions.setPreference('searches',false);
   window.glintSuggestions.setPreference('history',false);
   assert.ok(!window.glintSuggestions.candidates('glint').some(x=>['search','history'].includes(x.type)));
+  assert.ok(!window.glintSuggestions.candidates('g').some(x=>x.type==='internal'));
+  assert.ok(window.glintSuggestions.candidates('glint://').some(x=>x.type==='internal'));
   assert.equal(window.glintSuggestions.getPreferences().ai,true);
   assert.ok(storage.has('glint_suggestion_preferences'));
 });
@@ -132,6 +134,8 @@ test('Glinter loads the compressed local character model and keeps warm predicti
   const bridge=readFileSync(new URL('../public/models/glinter-bridge.json.gz', import.meta.url));
   const index=JSON.parse(readFileSync(new URL('../public/models/glinter-large-index.json', import.meta.url)));
   const large=readFileSync(new URL('../public/models/glinter-large.bin', import.meta.url));
+  const humanIndex=JSON.parse(readFileSync(new URL('../public/models/glinter-human-index.json', import.meta.url)));
+  const human=readFileSync(new URL('../public/models/glinter-human.bin', import.meta.url));
   const files=Object.fromEntries(['glinter-model','queries','topics','simple-topics','topic-popularity']
     .map(name=>[name,JSON.parse(readFileSync(new URL(`../public/models/${name}.json`,import.meta.url)))]));
   const messages=[];
@@ -141,7 +145,9 @@ test('Glinter loads the compressed local character model and keeps warm predicti
       url.endsWith('glinter-bridge.json.gz')?new Response(bridge):
       url.endsWith('glinter-words.json.gz')?new Response(compressedWords):
       url.endsWith('glinter-large-index.json')?{ok:true,json:async()=>index}:
+      url.endsWith('glinter-human-index.json')?{ok:true,json:async()=>humanIndex}:
       url.endsWith('glinter-large.bin')?new Response(large.subarray(...(()=>{const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);return [Number(a),Number(b)+1]})()),{status:206}):
+      url.endsWith('glinter-human.bin')?new Response(human.subarray(...(()=>{const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);return [Number(a),Number(b)+1]})()),{status:206}):
       {ok:true,json:async()=>files[url.split('/').pop().replace('.json','')]},
     atob,Float32Array,Float64Array,Uint32Array,Uint8Array,Int8Array,DataView,TextDecoder,Response,DecompressionStream,
     Math,performance,Promise,Error});
@@ -158,8 +164,9 @@ test('Glinter loads the compressed local character model and keeps warm predicti
     await sandbox.self.onmessage({data:{id,input}});
     assert.equal(messages.at(-1).suggestions[0],expected);
   }
-  for (const [id,input,expected] of [[7,'best gaming','best gaming console'],
-    [8,'why is the sky','why is the sky blue'],[9,'why is the sky b','why is the sky blue']]) {
+  for (const [id,input,expected] of [[7,'best gaming','best gaming laptop'],
+    [8,'why is the sky','why is the sky blue'],[9,'why is the sky b','why is the sky blue'],
+    [10,'1 gallon','1 gallon water bottle'],[11,'g','gaming laptop']]) {
     await sandbox.self.onmessage({data:{id,input}});
     assert.ok(messages.at(-1).suggestions.includes(expected),`${input}: ${messages.at(-1).suggestions}`);
   }

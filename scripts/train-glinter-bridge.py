@@ -32,6 +32,12 @@ def queries():
         for offset, length, _ in index.values():
             source.seek(offset)
             yield from gzip.decompress(source.read(length)).decode().splitlines()
+    human_index = json.loads((MODELS / 'glinter-human-index.json').read_text())['ranges']
+    with (MODELS / 'glinter-human.bin').open('rb') as source:
+        for offset, length, _ in human_index.values():
+            source.seek(offset)
+            for line in gzip.decompress(source.read(length)).decode().splitlines():
+                yield line.rsplit('\t', 1)[0]
 
 
 for query in queries():

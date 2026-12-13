@@ -1,8 +1,11 @@
-let model, ngrams, wordModel, bridge, spellingIndex, queries, topicSet, topicPopularity, firstWords, largeIndex, neuralWords, loading, enrichmentLoading, enrichmentReady = false, latestId;
+let model, ngrams, wordModel, bridge, spellingIndex, queries, topicSet, topicPopularity, firstWords, largeIndex, humanIndex, neuralWords, loading, enrichmentLoading, enrichmentReady = false, latestId;
 const cache = new Map();
 const largePartitions = new Map();
 const largePartitionLoads = new Map();
+const humanPartitions = new Map();
+const humanPartitionLoads = new Map();
 let largePartitionRows = 0;
+let humanPartitionRows = 0;
 const alphabet = ' abcdefghijklmnopqrstuvwxyz0123456789-?';
 function decodeNgrams(buffer) {
   const view = new DataView(buffer), bytes = new Uint8Array(buffer);
@@ -109,8 +112,9 @@ async function load() {
       if (!r.ok || !r.body || typeof DecompressionStream === 'undefined') throw Error('word model unavailable');
       return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
     }),
-    fetch('/models/glinter-large-index.json').then(r => { if (!r.ok) throw Error('large index unavailable'); return r.json(); })
-  ]).then(async ([corpusResult, topicsResult, simpleResult, popularityResult, ngramResult, wordsResult, largeResult]) => {
+    fetch('/models/glinter-large-index.json').then(r => { if (!r.ok) throw Error('large index unavailable'); return r.json(); }),
+    fetch('/models/glinter-human-index.json').then(r => { if (!r.ok) throw Error('human index unavailable'); return r.json(); })
+  ]).then(async ([corpusResult, topicsResult, simpleResult, popularityResult, ngramResult, wordsResult, largeResult, humanResult]) => {
     if (corpusResult.status !== 'fulfilled') throw Error('corpus unavailable');
     const topics = topicsResult.status === 'fulfilled' ? topicsResult.value : [];
     const simpleTopics = simpleResult.status === 'fulfilled' ? simpleResult.value : [];
@@ -131,6 +135,7 @@ async function load() {
     }
     wordModel = wordsResult.status === 'fulfilled' ? wordsResult.value : null;
     largeIndex = largeResult.status === 'fulfilled' && largeResult.value?.schemaVersion === 1 ? largeResult.value : null;
+    humanIndex = humanResult.status === 'fulfilled' && humanResult.value?.schemaVersion === 1 ? humanResult.value : null;
     queries = mergeSorted([corpusResult.value, topics, simpleTopics]);
     topicSet = new Set(topics.concat(simpleTopics));
     topicPopularity = popularityResult.status === 'fulfilled' ? popularityResult.value : {};
@@ -156,13 +161,63 @@ async function load() {
   });
   return loading;
 }
-function largePartitionKey(key) {
-  if (!largeIndex || key.length < 2) return null;
+function partitionKey(key, index) {
+  if (!index || key.length < 2) return null;
   for (let length = Math.min(key.length, 20); length >= 2; length--) {
     const prefix = key.slice(0, length);
-    if (largeIndex.ranges[prefix]) return prefix;
+    if (index.ranges[prefix]) return prefix;
   }
   return null;
+}
+function humanHead(key) {
+  if (!humanIndex?.heads || key.length < 1) return null;
+  const rows = humanIndex.heads[key.slice(0, 3)] || humanIndex.heads[key.slice(0, 2)] ||
+    humanIndex.heads[key.slice(0, 1)] || [];
+  const queries = [], popularity = new Map();
+  for (const [query, score] of rows) if (query.startsWith(key)) {
+    queries.push(query);
+    popularity.set(query, score);
+  }
+  queries.sort();
+  return { queries, popularity };
+}
+async function fetchHumanPartition(prefix) {
+  if (!prefix) return { queries:[], popularity:new Map() };
+  if (humanPartitions.has(prefix)) {
+    const cached = humanPartitions.get(prefix);
+    humanPartitions.delete(prefix);
+    humanPartitions.set(prefix, cached);
+    return cached;
+  }
+  if (humanPartitionLoads.has(prefix)) return humanPartitionLoads.get(prefix);
+  const pending = (async () => {
+    const [offset, length] = humanIndex.ranges[prefix];
+    const response = await fetch(humanIndex.file, { headers:{ Range:`bytes=${offset}-${offset + length - 1}` } });
+    if (response.status !== 206 || !response.body || typeof DecompressionStream === 'undefined')
+      return { queries:[], popularity:new Map() };
+    const text = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text();
+    const queries = [], popularity = new Map();
+    for (const line of text.trimEnd().split('\n')) {
+      const separator = line.lastIndexOf('\t');
+      if (separator < 0) continue;
+      const query = line.slice(0, separator);
+      queries.push(query);
+      popularity.set(query, Number(line.slice(separator + 1)) || 0);
+    }
+    const partition = { queries, popularity };
+    humanPartitions.set(prefix, partition);
+    humanPartitionRows += queries.length;
+    while (humanPartitions.size > 8 || humanPartitionRows > 30000) {
+      const oldest = humanPartitions.keys().next().value;
+      if (oldest === prefix && humanPartitions.size === 1) break;
+      humanPartitionRows -= humanPartitions.get(oldest).queries.length;
+      humanPartitions.delete(oldest);
+    }
+    return partition;
+  })();
+  humanPartitionLoads.set(prefix, pending);
+  try { return await pending; }
+  finally { humanPartitionLoads.delete(prefix); }
 }
 async function fetchLargePartition(prefix) {
   if (!prefix) return [];
@@ -469,13 +524,14 @@ function neuralCompletions(key) {
   ranked.sort((a, b) => b[1] - a[1]);
   return ranked.slice(0, 3).map(([word]) => partial ? `${key.slice(0, -partial.length)}${word}` : `${key} ${word}`);
 }
-function rankCandidates(key, probabilities, extra = []) {
-  const candidates = [], continuations = new Map();
-  const addCandidate = (query, expanded) => {
+function rankCandidates(key, probabilities, extra = [], human = null) {
+  const candidates = [], continuations = new Map(), legacyContinuations = new Map();
+  const addCandidate = (query, expanded, humanPopularity = 0) => {
     if (query === key || /\b(?:[a-z] ){3,}[a-z]\b/.test(query)) return;
     const word = query.slice(key.length).trimStart().split(/[\s?]/, 1)[0];
     continuations.set(word, (continuations.get(word) || 0) + 1);
-    candidates.push({ text: query, word, expanded });
+    if (!humanPopularity) legacyContinuations.set(word, (legacyContinuations.get(word) || 0) + 1);
+    candidates.push({ text: query, word, expanded, humanPopularity });
   };
   for (let i = lowerBound(queries, key); i < queries.length && queries[i].startsWith(key); i++) {
     addCandidate(queries[i], false);
@@ -483,14 +539,31 @@ function rankCandidates(key, probabilities, extra = []) {
   for (let i = lowerBound(extra, key); i < extra.length && extra[i].startsWith(key); i++) {
     addCandidate(extra[i], true);
   }
+  const legacyCandidates = candidates.slice();
+  if (human) for (let i = lowerBound(human.queries, key);
+      i < human.queries.length && human.queries[i].startsWith(key); i++) {
+    const query = human.queries[i];
+    addCandidate(query, true, human.popularity.get(query) || 0);
+  }
   const question = /^(how|what|when|where|who|why|which)\s/.test(key);
+  const lastToken = key.split(' ').at(-1);
+  const context = (wordModel?.vocabulary[lastToken] || 0) > 20 ? neuralContext(key.split(' ')) : null;
+  const learnedScores = new Map();
   for (const candidate of candidates) {
     const query = candidate.text, next = query[key.length] || ' ';
     const probability = probabilities ? probabilities[Math.max(0, alphabet.indexOf(next))] || 0 : 0;
     const popularity = Math.log1p(topicPopularity[query] || 0) * .015;
     const topicBoost = topicSet.has(query) ? (question ? -.12 : .04) : 0;
-    candidate.score = probability + Math.log1p(continuations.get(candidate.word)) * .025 +
-      popularity + topicBoost - query.length * .001 - (candidate.expanded ? .012 : 0);
+    let learned = 0;
+    if (context && query[key.length] === ' ') {
+      if (!learnedScores.has(candidate.word)) learnedScores.set(candidate.word,
+        neuralWordScore(context, candidate.word));
+      const value = learnedScores.get(candidate.word);
+      if (Number.isFinite(value)) learned = Math.max(-2, Math.min(2, value)) * .012;
+    }
+    candidate.score = probability + Math.log1p((candidate.humanPopularity ? continuations : legacyContinuations).get(candidate.word) || 0) * .025 +
+      popularity + Math.log1p(candidate.humanPopularity) * .018 + topicBoost -
+      query.length * .001 - (candidate.expanded && !candidate.humanPopularity ? .012 : 0) + learned;
   }
   candidates.sort((a, b) => b.score - a.score || a.text.localeCompare(b.text));
   const selected = [], groups = new Map();
@@ -501,10 +574,19 @@ function rankCandidates(key, probabilities, extra = []) {
     groups.set(candidate.word, count + 1);
     if (selected.length === 5) break;
   }
+  // Keep the strongest earlier-source matches discoverable when a dense
+  // shopping prefix would otherwise occupy every row.
+  const retained = legacyCandidates.sort((a, b) => b.score - a.score || a.text.localeCompare(b.text))
+    .slice(0, 2).map(candidate => candidate.text).filter(text => !selected.includes(text));
+  if (retained.length) selected.splice(Math.max(0, 5 - retained.length), retained.length, ...retained);
+  if (retained[0] && retained[0].length - key.length <= 12) {
+    const position = selected.indexOf(retained[0]);
+    if (position > 1) selected.splice(1, 0, ...selected.splice(position, 1));
+  }
   return selected;
 }
-function suggest(input, key, probabilities, expanded = []) {
-    const retrieved = rankCandidates(key, probabilities, expanded);
+function suggest(input, key, probabilities, expanded = [], human = null) {
+    const retrieved = rankCandidates(key, probabilities, expanded, human);
     const corrected = correctedQueries(input);
     const generated = generatedSuggestions(corrected[0] || key);
     const completedWords = wordCompletions(key);
@@ -562,11 +644,15 @@ function suggest(input, key, probabilities, expanded = []) {
     return suggestions;
 }
 self.onmessage = async ({ data }) => {
-  if (data.type === 'warm') { try { await load(); } catch { /* local suggestions remain available */ } return; }
+  if (data.type === 'warm') {
+    try { await load(); prepareSpelling(); }
+    catch { /* local suggestions remain available */ }
+    return;
+  }
   if (data.type === 'stop') { cache.clear(); latestId = null; return; }
   const { id, input } = data;
   latestId = id;
-  if (!input || input.length < 2 || input.length > 160 || /[:/]/.test(input) ||
+  if (!input || input.length < 1 || input.length > 160 || /[:/]/.test(input) ||
       /^(how|what|when|where|who|why|which)(\s+(is|are|to|do|does|the|a|an))*\s*$/i.test(input)) {
     return self.postMessage({ id, suggestions: [], elapsed: 0 });
   }
@@ -574,21 +660,32 @@ self.onmessage = async ({ data }) => {
   try {
     await load();
     const key = input.trim().toLowerCase();
+    if (key.length === 1) {
+      const head = humanHead(key);
+      const suggestions = (head?.queries || []).sort((a, b) =>
+        (head.popularity.get(b) || 0) - (head.popularity.get(a) || 0)).slice(0, 5);
+      return self.postMessage({ id, suggestions, elapsed:performance.now() - start });
+    }
     if (cache.has(key)) return self.postMessage({ id, suggestions: cache.get(key), elapsed: performance.now() - start });
     const probabilities = ngrams ? ngramProbabilities(key) : model ? nextCharacter(key) : null;
-    const prefix = largePartitionKey(key);
+    const prefix = partitionKey(key, largeIndex);
+    const humanPrefix = partitionKey(key, humanIndex);
     let expanded = prefix ? largePartitions.get(prefix) : null;
-    if ((prefix && !expanded) || !enrichmentReady) {
-      const preliminary = suggest(input, key, probabilities);
+    const humanCached = humanPrefix ? humanPartitions.get(humanPrefix) : null;
+    let human = humanCached || humanHead(key);
+    if ((prefix && !expanded) || (humanPrefix && !humanCached) || !enrichmentReady) {
+      const preliminary = suggest(input, key, probabilities, [], human);
       self.postMessage({ id, suggestions:preliminary, partial:true, elapsed:performance.now() - start });
     }
-    if (prefix && !expanded) {
-      try { expanded = await fetchLargePartition(prefix); }
-      catch { expanded = []; }
-    }
+    const [largeResult, humanResult] = await Promise.allSettled([
+      prefix && !expanded ? fetchLargePartition(prefix) : Promise.resolve(expanded || []),
+      humanPrefix && !humanCached ? fetchHumanPartition(humanPrefix) : Promise.resolve(human)
+    ]);
+    expanded = largeResult.status === 'fulfilled' ? largeResult.value : [];
+    human = humanResult.status === 'fulfilled' ? humanResult.value : human;
     if (!enrichmentReady) await enrichmentLoading;
     if (latestId !== id) return;
-    const suggestions = suggest(input, key, probabilities, expanded || []);
+    const suggestions = suggest(input, key, probabilities, expanded || [], human);
     cache.set(key, suggestions);
     if (cache.size > 100) cache.delete(cache.keys().next().value);
     self.postMessage({ id, suggestions, elapsed: performance.now() - start });

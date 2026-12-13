@@ -4,6 +4,22 @@
     {
       "releaseDate": "2026-12-13",
       "added": [
+        "Added a compact, range-loaded index of 2,029,477 filtered human search queries from the licensed AmazonQAC dataset, bringing the runtime corpus to 3,605,809 distinct phrases.",
+        "Added resumable neural fine-tuning checkpoints, pinned dataset preparation, streaming evaluation, and development-only failure mining for Glinter."
+      ],
+      "improvements": [
+        "Expanded the local next-word neural ranker from 5,760,000 to 7,680,000 learned parameters and from 30,000 to 40,000 vocabulary words; the model now helps rank ordinary suggestions.",
+        "Improved held-out human-query suggestion coverage and next-word recovery while retaining worker-based inference, lazy loading, and responsive keyboard interaction.",
+        "Made one-letter searches show relevant search completions instead of filling the dropdown with internal Settings links."
+      ],
+      "bugFixes": [],
+      "version": "2.7.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-13",
+      "added": [
         "Expanded Glinter with 1,313,074 filtered, licensed synthetic queries in a lazy-loaded prefix index, bringing the runtime phrase set to 1,576,332 unique phrases.",
         "Added a 5,760,000-parameter quantized next-word neural ranker and a repeatable dataset, training, and independent evaluation pipeline."
       ],

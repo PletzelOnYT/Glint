@@ -1,58 +1,66 @@
 # Glinter: local search autocomplete
 
-Glinter combines saved searches and visits, a bundled phrase index, character and word statistics, spelling correction, and **two genuinely trained neural models**. Inference runs in a Web Worker. Typed text is not sent to an AI service. Choosing a search suggestion still submits that search to the selected search engine.
+Glinter combines saved searches and visits, a compact phrase index, word and character statistics, spelling correction, and two trained neural models. Inference runs in a Web Worker. Typed text and local history are not sent to an AI service. Choosing a search suggestion sends that search to the selected search engine.
 
-The new neural model is a **5,760,000-parameter next-word ranker**. It scores candidate continuations using up to three preceding words. It participates in normal suggestions and can join words into complete phrases absent from the database, such as `best gaming console` and `why is the sky blue`. It is **not** a transformer or a general language model. The older **3,006,631-parameter character model** loads only if the statistical character model fails. Stored phrases, counts, and index entries are not neural parameters.
+The **7,680,000-parameter next-word model** learns 96-dimensional context and target embeddings over a 40,000-word vocabulary. It ranks candidate words during ordinary autocomplete and can assemble completions absent from the phrase index. It is a small neural ranker, **not a transformer or general language model**. The older **3,006,631-parameter character model** remains a fallback when the statistical character model cannot help. Phrase records, popularity counts, and indexes are not neural parameters.
 
 ## Runtime pipeline
 
-1. Saved searches, visits, open tabs, and internal pages appear immediately, ranked by prefix, frequency, and recency.
-2. The existing 263,258-phrase corpus and character and word models load in the worker. Basic predictions appear while larger components load.
-3. A manifest maps prefixes to byte ranges in `glinter-large.bin`. Only a matching gzip partition is fetched; an LRU cache holds at most eight partitions or 30,000 rows. The full phrase set is never loaded as JavaScript objects.
-4. The neural next-word model and a compact observed-word continuation graph load progressively. The neural model ranks corpus-supported words without scanning its entire 30,000-word vocabulary per keystroke. Partial-word completion keeps an existing suggestion stable as the user types more of it.
-5. Typo correction is a separate vocabulary, phonetic, and edit-distance algorithm. It is **not** learned by the neural model. The dropdown reuses DOM rows and discards stale worker responses.
+1. Local searches, visits, open tabs, and internal pages can appear immediately.
+2. A small phrase set and statistical models start in the worker. The large indexes load progressively; a prefix manifest directs HTTP byte-range requests to only the matching gzip partitions. Each source keeps at most eight partitions or 30,000 rows in its cache.
+3. The new human-query source contributes popularity scores and common typed searches. The older synthetic source contributes broader topic coverage. Popular one-to-three-character prefixes are in the human index manifest so one-letter input works before a partition arrives.
+4. The quantized neural next-word model scores ordinary candidates. A word continuation graph can form new completions when retrieval is sparse. Character prediction provides another fallback. This can combine words into a new phrase, but cannot reliably answer arbitrary questions or know current events.
+5. Typo correction uses a separate vocabulary, phonetic rules, and edit distance. **The neural model does not itself correct spelling.** Existing dropdown rows are reused, and stale worker responses are discarded.
 
-The server must serve `.gz` assets without a second HTTP compression layer and pass model byte-range requests through the service worker. Both are required for browser-side decompression and lazy loading.
+The server must avoid adding a second compression layer to `.gz` assets and must pass model byte-range requests through the service worker. Otherwise lazy loading or decompression can fail.
 
-## Data and licenses
+## Training data and licenses
 
-| Data | Runtime use | Source and license |
+| Data | Use | Source and terms |
 | --- | --- | --- |
-| 1,313,074 new filtered synthetic queries | Partitioned retrieval and model training | [Hotchpotch Wikipedia simulated search queries](https://huggingface.co/datasets/hotchpotch/wikipedia-english-ir-simulated-search-queries), CC BY-SA 4.0 and GFDL where applicable; pinned revision and SHA-256 hashes in [source metadata](../public/models/glinter-large-source.json) |
-| 99,572 questions in `queries.json` | Retrieval and training | [Google Natural Questions](https://ai.google.com/research/NaturalQuestions/download), CC BY-SA 3.0, via the [malteos mirror](https://huggingface.co/datasets/malteos/natural-questions) |
-| 100,000 queries in `simulated.json` | Training only | Same Hotchpotch source, CC BY-SA 4.0 |
+| 2,029,477 filtered, distinct human queries | Retrieval and training | [AmazonQAC](https://huggingface.co/datasets/amazon/AmazonQAC), CDLA Permissive 2.0; one pinned training shard, with source hashes in [metadata](../public/models/glinter-human-source.json) |
+| 1,313,074 distinct synthetic queries | Retrieval and training | [Hotchpotch Wikipedia simulated searches](https://huggingface.co/datasets/hotchpotch/wikipedia-english-ir-simulated-search-queries), CC BY-SA 4.0/GFDL where applicable; [metadata](../public/models/glinter-large-source.json) |
+| 99,572 questions | Retrieval and training | [Google Natural Questions](https://ai.google.com/research/NaturalQuestions/download), CC BY-SA 3.0, via the [malteos mirror](https://huggingface.co/datasets/malteos/natural-questions) |
+| 100,000 synthetic queries | Training only | Hotchpotch source above |
 | 10,265 titles and pageview scores | Retrieval and ranking | [Wikimedia Analytics API](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/documentation/access-policy.html), CC0 1.0 |
-| 156,560 concise titles | Retrieval and training | [Simple English Wikipedia dump](https://dumps.wikimedia.org/simplewiki/20261201/), CC BY-SA 4.0 |
-| 125,223 questions in `squad-queries.json` | Training only | [Stanford SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/), CC BY-SA 4.0 |
+| 156,560 concise titles | Retrieval and training | [Simple English Wikipedia](https://dumps.wikimedia.org/simplewiki/20261201/), CC BY-SA 4.0 |
+| 125,223 questions | Training only | [Stanford SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/), CC BY-SA 4.0 |
 
-The new data consists of **synthetic Wikipedia-derived queries**, not live search logs. It adds breadth but also many niche or unnatural questions. Cleaning removes malformed records, exact duplicates, existing runtime phrases, and frozen evaluation hashes. The runtime has **1,576,332 unique phrases**: 263,258 previous plus 1,313,074 new. Another 13,365 phrases are held out for validation and 13,184 for independent testing. User searches are not training data. Glinter code is AGPL-3.0; derived data retains the source attribution and applicable licenses above.
+There are **3,605,809 distinct runtime phrases** after cross-source deduplication and **3,830,170 distinct training phrases** including training-only sources. The new human shard has 19,777,475 rows. Filtering selected 2,050,000 eligible queries, of which 20,523 are frozen validation queries. The official AmazonQAC test terms are excluded from the new human training and runtime indexes; some may independently occur in older public sources. Across all sources, the latest fine-tuning pass read **20,072,310 word tokens**. AmazonQAC is primarily US shopping data; it does not make Glinter broadly knowledgeable or current. User searches are never added to the training corpus.
 
-See [dataset and training instructions](glinter-datasets.md). MS MARCO was excluded because its terms limit use to non-commercial research. A Wikipedia title-pair experiment increased memory and introduced noisy completions, so it was discarded.
+See [dataset preparation and checkpoint instructions](glinter-datasets.md). MS MARCO Web Search and ORCAS were not used because their published terms limit use to noncommercial research. Glinter's code retains the project's license; derived data retains each source's attribution and terms.
 
 ## Models and measurements
 
-| Component | Parameters or records | File size | Validation | Independent test |
-| --- | ---: | ---: | --- | --- |
-| New neural next-word ranker | 5,760,000 learned int8 weights, 30,000-word vocabulary | 2,802,566 bytes | 34.51% accuracy, 2.485 loss on 32 sampled choices | 35.03% accuracy, 2.475 loss on 32 sampled choices |
-| Existing neural character fallback | 3,006,631 learned int8 weights | 4,009,537 bytes | 35.62% accuracy, 2.168 loss | 36.24% accuracy, 2.170 loss |
-| Existing statistical character model | 5,129,761 counted sequences, **zero learned weights** | 9,464,268 bytes | 64.88% accuracy, 1.176 loss | 64.54% accuracy, 1.168 loss |
-| New word continuation graph | 29,974 contexts, **zero learned weights** | 2,638,501 bytes | Not a standalone predictor | Not a standalone predictor |
-| New phrase index | 1,313,074 phrases in 3,202 partitions, **zero learned weights** | 20,434,863 bytes plus 85,967-byte index | See benchmark | See benchmark |
+| Component | Learned parameters or records | Deployed size | Evaluation |
+| --- | ---: | ---: | --- |
+| Neural next-word ranker | **7,680,000** learned weights; 40,000-word vocabulary | 3,602,831 bytes | 12,000 human validation positions: **38.93%** top-1 and **2.434** loss among 32 sampled choices; separate 12,000 official human test positions: **40.78%**, **2.357** loss |
+| Neural character fallback | 3,006,631 learned weights | 4,009,537 bytes | Independent test: 36.24% accuracy, 2.170 loss |
+| Statistical character model | 5,129,761 counted sequences; **zero learned neural weights** | 9,464,268 bytes | Independent test: 64.54% next-character accuracy, 1.168 loss |
+| Word continuation graph | 39,927 counted contexts; **zero learned neural weights** | 3,643,973 bytes | Not a standalone predictor |
+| Human-query index | 2,029,477 phrases; **zero learned neural weights** | 14,776,618-byte binary and 1,831,125-byte manifest | See autocomplete tests below |
+| Synthetic-query index | 1,313,074 phrases; **zero learned neural weights** | 20,434,863-byte binary and 85,967-byte manifest | See autocomplete tests below |
 
-The 32-choice next-word and next-character metrics are **not comparable**. The new model trained for four epochs on 1.5 million sampled word positions in about 447 seconds on a two-vCPU Codespace. The old word statistics file is 4,695,792 bytes.
+The next-word model is int8-quantized for deployment. Its 28,330,755-byte floating-point checkpoint is stored for resumed training; it is not loaded by the browser. Five fine-tuning runs accepted seven epochs on this two-vCPU Codespace, using 1.2 million sampled word positions per run. The original 30,000-word model had 5,760,000 weights. The initial 40,000-word checkpoint before fine-tuning scored 6.09% / 3.505 on the same human validation setup; the final checkpoint scored 38.93% / 2.434. The previous release's 34.51% / 2.485 validation score used a different vocabulary and sample distribution, so it is **not a like-for-like comparison**. The two models together have **10,686,631 learned weights**. The character and word prediction metrics measure different tasks.
 
-The independent search test uses 5,000 held-out questions, gives the first 55% of words as input, and checks the next word. Exact whole-question recovery was zero because those often long, specific questions were excluded from the index.
+### Autocomplete evaluation
 
-| Held-out test | Previous | Current |
+The 5,000-case human validation comparison uses frozen, uniformly sampled queries and checks whether a suggestion continues the typed prefix with the intended next word. The previous release was run with its original worker and model assets. These are recovery proxies, **not human relevance ratings**.
+
+| Human validation metric | Glint 2.6.0 | Current |
 | --- | ---: | ---: |
-| At least one suggestion | 62.78% | **76.58%** |
-| Correct next word at rank 1 | 0.94% | **7.78%** |
-| Correct next word in top 3 | 1.26% | **10.26%** |
-| Correct next word in top 5 | 1.30% | **10.82%** |
-| Node worker average / p95 warm time | 1.52 / 5.37 ms | 2.00 / 6.75 ms |
+| At least one suggestion | 70.16% | **92.64%** |
+| Intended next word at rank 1 | 12.42% | **32.30%** |
+| Intended next word in top 5 | 18.92% | **49.82%** |
+| Intended next character in top 5 | 25.80% | **59.04%** |
+| Node worker mean / p95 warm response | 4.41 / 13.48 ms | 6.63 / 17.72 ms |
 
-These are **next-word recovery proxies**, not human relevance ratings. They do not prove that 76.58% of real searches get useful results. The older 24-prefix topic test remains 21/24 in the top five. On the independent deterministic typo test, 500 single-letter errors recover the intended word at 93.4% top-1, 96.4% top-3, and 97.4% top-5. Of 120 two-error phrases, 88.3% are recovered in the top five; a clean-word control has a 1% false-correction rate. The misspellings were unseen, but their clean words may be in the corpus.
+The separate official AmazonQAC test had **18,521 valid typed-prefix cases**. Nonempty results rose from **77.30% to 91.85%** and intended next character in the top five rose from **37.67% to 56.59%**. However, exact final-query recovery in the top five **fell from 2.96% to 2.41%**. Exact recovery is difficult because final test terms are excluded from the human phrase index; the decline still matters. Neither metric proves that the results are relevant to a person. This release does not meet the 99% useful-coverage goal or major search engines' quality.
 
-In one local Chromium cold start, basic results arrived in **1.75 s** and enriched results in **1.97 s**. Browser memory after load measured about **179 MB for the page and associated contexts**, not isolated Glinter RAM. A Node VM benchmark reached about **656 MiB process RSS**, which includes Node and test buffers and is not browser memory. Warm worker responses averaged **2.00 ms**, with **6.75 ms p95**, on the 5,000 held-out test inputs. Hardware and cache state affect these numbers.
+On the independent deterministic typo test, 500 single-letter errors recovered the intended word at **93.4% top-1, 96.2% top-3, and 97.2% top-5**. Among 120 two-error phrases, top-five recovery was **88.3%**; the clean-word control had a **1% false correction** rate. This is essentially unchanged from the previous release. Typo p95 rose from **31.78 ms to 62.99 ms**, still under 100 ms in that test.
 
-The >70% next-character accuracy and <1.000 loss targets remain **unmet**: the unchanged best comparable statistical model reaches 64.54% and 1.168 on test. Glinter still trails live engines greatly on freshness, uncommon intents, and complete-query relevance. Its learned score can prefer awkward words, so corpus evidence and conservative ranking limit the candidates. This release improves local coverage without claiming parity with Google, DuckDuckGo, or Bing.
+The 24-prefix topic check stayed at **21/24** top-five hits; mean reciprocal rank changed from **0.8264 to 0.8333**. This small hand-picked set is a regression smoke test, not a broad quality benchmark. The worker streams results locally without network AI requests; selecting a search still contacts the configured search provider.
+
+In three fresh local Chromium contexts, the first nonlocal suggestion for `best gaming` arrived in **2.54–2.75 seconds** after input. Local history can appear immediately. One light-theme browser measurement after model load reported **196.6 MB** via `performance.measureUserAgentSpecificMemory()`, which includes the page and associated contexts, not only Glinter. The Node VM validation benchmark's process RSS reached about **901 MiB** in a concurrent, full-asset run; that includes Node, test buffers, and entire model files and is not browser memory. Warm latency figures above come from the worker benchmark on this Codespace and vary with CPU load.
+
+The >80% next-character accuracy and <1.000 loss goals remain **unmet**. The unchanged statistical character model's independent test result is 64.54% / 1.168. The neural next-word model is improving on its own 32-choice task but is not a general text generator. Shopping bias, uncommon topics, freshness, spelling with multiple mistakes, and complete-query relevance remain major gaps.

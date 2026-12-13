@@ -47,3 +47,23 @@ Build/start operations must not increment versions.
 Run `npm run test:version` and `npm run build` plus checks appropriate to the
 software change. Build validation must reject inconsistent metadata. Review the
 diff and commit only the intended changes, preserving unrelated workspace work.
+
+# Glinter training and evaluation
+
+Read `docs/glinter-datasets.md` and `docs/search-suggestions-model.md` before
+changing Glinter. Human search data, synthetic queries, counted statistics,
+retrieval indexes, and learned neural weights are distinct. Do not count phrase
+records as neural parameters or claim that retrieved phrases were generated.
+Keep local typed text and browsing history out of training and external AI calls.
+
+The pinned AmazonQAC source, preparation script, frozen validation fixture,
+official test split, incremental neural checkpoint, and streaming evaluation
+scripts are documented in `docs/glinter-datasets.md`. Check source licenses and
+privacy before incorporating more data. Keep official test terms out of the
+runtime index and all training. Mine failures from training data only; never use
+validation or official test results to choose targeted examples or checkpoints.
+Compare against the frozen validation setup after each training epoch, retain
+the best checkpoint, and run the official test only for final reporting.
+Report actual accuracy, loss, query coverage, exact-query recovery, warm latency,
+memory, and regression results; keep incompatible metrics separate. A larger
+model or corpus is useful only when measured autocomplete quality improves.
