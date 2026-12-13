@@ -38,16 +38,32 @@ function removeSuggestionHistory(key, text) {
 function suggestionCandidates(input) {
   const q = input.toLowerCase(), pref = getSuggestionPreferences(), results = [];
   const add = item => { if (item.text.toLowerCase().includes(q)) results.push(item); };
-  if (pref.searches) for (const item of (Array.isArray(readSuggestionJson(GLINT_SEARCH_HISTORY, [])) ? readSuggestionJson(GLINT_SEARCH_HISTORY, []) : [])) add({ ...item, type:'search', source:'searches' });
   if (pref.history) {
     for (const item of (Array.isArray(readSuggestionJson(GLINT_VISIT_HISTORY, [])) ? readSuggestionJson(GLINT_VISIT_HISTORY, []) : [])) {
-      const tab = Object.values(window.tabs || {}).find(tab => tab.url === item.text);
-      add({ ...item, favicon: tab?.favicon || item.favicon, title: tab?.title, type:'history', source:'history' });
+      const extracted = window.glintSearchEngines?.extractQuery(item.text);
+      if (extracted) add({ ...item, text:extracted.query, destinationUrl:item.text, type:'search', source:'history' });
+      else {
+        const tab = Object.values(window.tabs || {}).find(tab => tab.url === item.text);
+        add({ ...item, favicon: tab?.favicon || item.favicon, title: tab?.title, type:'history', source:'history' });
+      }
     }
-    for (const tab of Object.values(window.tabs || {})) if (/^https?:/.test(tab.url || '')) add({ text: tab.url, title:tab.title, favicon:tab.favicon, count:1, last:Date.now(), type:'history', source:'tabs' });
+    for (const tab of Object.values(window.tabs || {})) if (/^https?:/.test(tab.url || '')) {
+      const extracted = window.glintSearchEngines?.extractQuery(tab.url);
+      if (extracted) add({ text:extracted.query, destinationUrl:tab.url, type:'search', source:'tabs', count:1, last:Date.now() });
+      else add({ text: tab.url, title:tab.title, favicon:tab.favicon, count:1, last:Date.now(), type:'history', source:'tabs' });
+    }
   }
+  if (pref.searches) for (const item of (Array.isArray(readSuggestionJson(GLINT_SEARCH_HISTORY, [])) ? readSuggestionJson(GLINT_SEARCH_HISTORY, []) : [])) add({ ...item, type:'search', source:'searches' });
   for (const [text,title] of GLINT_INTERNAL_SUGGESTIONS) add({ text,title,type:'internal',count:1,last:0 });
-  return results.sort((a,b) => {
+  const unique = new Map();
+  for (const item of results) {
+    const key = item.type === 'search' ? `search:${item.text.toLowerCase()}` : `${item.type}:${item.text.toLowerCase()}`;
+    const previous = unique.get(key);
+    if (!previous) unique.set(key, item);
+    else unique.set(key, { ...previous, ...(!previous.destinationUrl && item.destinationUrl ? item : {}),
+      count: Math.max(previous.count || 0, item.count || 0), last: Math.max(previous.last || 0, item.last || 0) });
+  }
+  return [...unique.values()].sort((a,b) => {
     const score = item => (item.text.toLowerCase().startsWith(q) ? 100 : 0) + Math.log1p(item.count || 1)*12 + (Date.now() - (item.last || 0) < 86400000 ? 10 : 0);
     return score(b)-score(a);
   });
@@ -55,10 +71,11 @@ function suggestionCandidates(input) {
 window.glintSuggestions = { getPreferences:getSuggestionPreferences, setPreference:setSuggestionPreference,
   recordSearch:text=>recordSuggestionHistory(GLINT_SEARCH_HISTORY,text),
   recordVisit:text=>recordSuggestionHistory(GLINT_VISIT_HISTORY,text),
-  candidates:suggestionCandidates, remove:item=>removeSuggestionHistory(item.type==='search'?GLINT_SEARCH_HISTORY:GLINT_VISIT_HISTORY,item.text) };
+  candidates:suggestionCandidates, remove:item=>removeSuggestionHistory(item.source==='searches'?GLINT_SEARCH_HISTORY:GLINT_VISIT_HISTORY,item.destinationUrl || item.text) };
 
 document.addEventListener('DOMContentLoaded', () => {
   let worker, timer, requestId = 0, activeInput = null, selectedKey = null, rows = [];
+  let userText = '', originalSelection = null, inlineKey = null, composing = false;
   const controls = [document.querySelector('.address-bar-input'), document.querySelector('.main-search-input')].filter(Boolean);
   const popups = new Map();
   const predictionCache = new Map(), pendingQueries = new Map();
@@ -77,26 +94,30 @@ document.addEventListener('DOMContentLoaded', () => {
     input.setAttribute('autocomplete', 'off');
     input.parentElement.append(popup);
     popups.set(input, popup);
-    input.addEventListener('input', () => update(input));
-    input.addEventListener('focus', () => update(input));
+    input.addEventListener('compositionstart', () => { composing = true; });
+    input.addEventListener('compositionend', () => { composing = false; captureInput(input); update(input); });
+    input.addEventListener('input', () => { if (!composing) { captureInput(input); update(input); } });
+    input.addEventListener('focus', () => { captureInput(input); update(input); });
     input.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { close(); return; }
+      if (event.key === 'Escape') { event.preventDefault(); close(); return; }
       if (!rows.length || popup.hidden) return;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         const oldIndex = rows.findIndex(row => keyOf(row) === selectedKey);
         const index = oldIndex < 0
-          ? (event.key === 'ArrowDown' ? 0 : rows.length - 1)
+          ? (event.key === 'ArrowDown' ? Math.min(1, rows.length - 1) : rows.length - 1)
           : (oldIndex + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
         select(keyOf(rows[index]));
         return;
       }
       const selected = rows.find(row => keyOf(row) === selectedKey);
-      if (event.key === 'Enter' && selected) { event.preventDefault(); choose(selected, input); return; }
+      if (event.key === 'Enter' && selected) { event.preventDefault(); event.stopImmediatePropagation(); choose(selected, input); return; }
       if (event.key === 'Delete' && event.shiftKey && selected &&
           (selected.type === 'search' || selected.source === 'history')) {
-        event.preventDefault();
+        event.preventDefault(); event.stopImmediatePropagation();
         window.glintSuggestions.remove(selected);
+        selectedKey = null;
+        restoreInput(input);
         update(input);
       }
     });
@@ -107,9 +128,27 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!event.target.closest('.glint-suggestions,.address-bar-container,.search-bar')) close();
   });
 
-  function close() {
+  function captureInput(input) {
+    if (activeInput && activeInput !== input) restoreInput(activeInput);
+    userText = input.value;
+    originalSelection = { start:input.selectionStart, end:input.selectionEnd, direction:input.selectionDirection };
+    selectedKey = null;
+    inlineKey = null;
+  }
+
+  function restoreInput(input) {
+    if (!input) return;
+    if (input.value !== userText) input.value = userText;
+    if (originalSelection && document.activeElement === input) {
+      input.setSelectionRange(originalSelection.start, originalSelection.end, originalSelection.direction);
+    }
+    inlineKey = null;
+  }
+
+  function close(restore = true) {
     clearTimeout(timer);
     requestId++;
+    if (restore) restoreInput(activeInput);
     for (const input of controls) {
       popups.get(input).hidden = true;
       input.setAttribute('aria-expanded', 'false');
@@ -117,21 +156,31 @@ document.addEventListener('DOMContentLoaded', () => {
     activeInput = null;
     rows = [];
     selectedKey = null;
+    inlineKey = null;
   }
 
   function choose(row, input) {
-    close();
+    close(false);
     input.value = row.text;
-    window.handleSearch(row.text, window.activeTabId || 'newtab');
+    window.handleSearch(row.destinationUrl || row.text, window.activeTabId || 'newtab');
     if (row.type === 'search' || row.type === 'ai' || row.type === 'search-action') {
       window.glintSuggestions.recordSearch(row.text);
     }
   }
 
-  function select(key) {
+  function select(key, updateText = true) {
     selectedKey = key;
     const popup = activeInput && popups.get(activeInput);
     if (!popup) return;
+    if (updateText) {
+      const row = rows.find(candidate => keyOf(candidate) === key);
+      if (row?.type === 'search-action') restoreInput(activeInput);
+      else if (row) {
+        activeInput.value = row.text;
+        activeInput.setSelectionRange(row.text.length, row.text.length);
+        inlineKey = null;
+      }
+    }
     for (const item of popup.children) {
       const chosen = item.dataset.key === key;
       if (item.classList.contains('selected') !== chosen) item.classList.toggle('selected', chosen);
@@ -152,7 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
     label.className = 'glint-suggestion-label';
     copy.append(label);
     item.append(icon, copy);
-    item.addEventListener('pointerenter', () => select(item.dataset.key));
+    item.addEventListener('pointerenter', () => select(item.dataset.key, false));
     item.addEventListener('click', () => {
       const row = rows.find(candidate => keyOf(candidate) === item.dataset.key);
       if (row && activeInput) choose(row, activeInput);
@@ -199,7 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function render(input) {
     const popup = popups.get(input);
-    const query = input.value.trim();
+    const query = userText.trim();
     const existing = new Map([...popup.children].map(item => [item.dataset.key, item]));
     for (let index = 0; index < rows.length; index++) {
       const row = rows[index];
@@ -213,6 +262,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const visible = rows.length > 0;
     if (popup.hidden === visible) popup.hidden = !visible;
     if (input.getAttribute('aria-expanded') !== String(visible)) input.setAttribute('aria-expanded', String(visible));
+  }
+
+  function applyInline(input) {
+    if (selectedKey || composing || document.activeElement !== input || userText.length < 3 ||
+        /[:/]/.test(userText) || /\s$/.test(userText) || !originalSelection ||
+        originalSelection.start !== userText.length || originalSelection.end !== userText.length) return;
+    const row = rows.find(candidate => candidate.type === 'ai' &&
+      candidate.text.toLowerCase().startsWith(userText.toLowerCase()) && candidate.text.length > userText.length);
+    if (!row) { if (inlineKey) restoreInput(input); return; }
+    if (inlineKey === keyOf(row) && input.value === row.text) return;
+    input.value = row.text;
+    input.setSelectionRange(userText.length, row.text.length);
+    inlineKey = keyOf(row);
   }
 
   function mergeRows(query, predictions) {
@@ -248,11 +310,14 @@ document.addEventListener('DOMContentLoaded', () => {
       selectedKey = null;
     }
     activeInput = input;
-    const query = input.value.trim();
+    const query = userText.trim();
     if (!query) { close(); return; }
     const cached = predictionCache.get(query.toLowerCase());
+    const previousSelection = selectedKey;
     mergeRows(query, cached || null);
+    if (previousSelection && !selectedKey) restoreInput(input);
     render(input);
+    applyInline(input);
     if (!getSuggestionPreferences().ai || cached || /^\w+:\/\//.test(query)) return;
     timer = setTimeout(() => {
       if (!worker) {
@@ -266,8 +331,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (predictionCache.size > 100) predictionCache.delete(predictionCache.keys().next().value);
           }
           if (data.id !== requestId || !activeInput || !getSuggestionPreferences().ai) return;
-          mergeRows(activeInput.value.trim(), data.suggestions);
+          const previousSelection = selectedKey;
+          mergeRows(userText.trim(), data.suggestions);
+          if (previousSelection && !selectedKey) restoreInput(activeInput);
           render(activeInput);
+          applyInline(activeInput);
         };
       }
       pendingQueries.set(id, query.toLowerCase());

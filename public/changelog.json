@@ -2,6 +2,24 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "releaseDate": "2026-12-13",
+      "added": [
+        "Added an attributed word-context and spelling model trained from 477,986 eligible phrases, including Stanford SQuAD questions, for broader local completions and typo tolerance.",
+        "Added search-query extraction for recognized built-in and custom search-engine result URLs so history suggestions show readable searches while retaining their destinations."
+      ],
+      "improvements": [
+        "Improved independent complete-query top-five coverage from 19/24 to 21/24 and measured 93.4% top-one recovery on 500 held-out single-error typo cases.",
+        "Made address-bar keyboard selection display temporary suggestion text, restore original input on return or Escape, and select inline completion suffixes for continued typing.",
+        "Kept inference in the Web Worker, loaded the neural fallback only when the primary predictor fails, and preserved suggestion rows while typing."
+      ],
+      "bugFixes": [
+        "Decoded previous searches instead of presenting search-result URLs as website suggestions."
+      ],
+      "version": "2.5.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
       "releaseDate": "2026-12-12",
       "added": [
         "Added a compressed local character-sequence predictor to Glinter, trained from 352,763 eligible queries and loaded inside the suggestion Web Worker."

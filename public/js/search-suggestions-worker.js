@@ -1,4 +1,4 @@
-let model, ngrams, queries, topicSet, topicPopularity, firstWords, loading;
+let model, ngrams, wordModel, spellingIndex, queries, topicSet, topicPopularity, firstWords, loading;
 const cache = new Map();
 const alphabet = ' abcdefghijklmnopqrstuvwxyz0123456789-?';
 function decodeNgrams(buffer) {
@@ -79,7 +79,6 @@ function mergeSorted(lists) {
 async function load() {
   if (loading) return loading;
   loading = Promise.allSettled([
-    fetch('/models/glinter-model.json').then(r => { if (!r.ok) throw Error('model unavailable'); return r.json(); }),
     fetch('/models/queries.json').then(r => { if (!r.ok) throw Error('corpus unavailable'); return r.json(); }),
     fetch('/models/topics.json').then(r => { if (!r.ok) throw Error('topics unavailable'); return r.json(); }),
     fetch('/models/simple-topics.json').then(r => { if (!r.ok) throw Error('simple topics unavailable'); return r.json(); }),
@@ -88,19 +87,31 @@ async function load() {
       if (!r.ok || !r.body || typeof DecompressionStream === 'undefined') throw Error('local Glinter model unavailable');
       const data = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
       return decodeNgrams(data);
+    }),
+    fetch('/models/glinter-words.json.gz').then(async r => {
+      if (!r.ok || !r.body || typeof DecompressionStream === 'undefined') throw Error('word model unavailable');
+      return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
     })
-  ]).then(([modelResult, corpusResult, topicsResult, simpleResult, popularityResult, ngramResult]) => {
+  ]).then(async ([corpusResult, topicsResult, simpleResult, popularityResult, ngramResult, wordsResult]) => {
     if (corpusResult.status !== 'fulfilled') throw Error('corpus unavailable');
     const topics = topicsResult.status === 'fulfilled' ? topicsResult.value : [];
     const simpleTopics = simpleResult.status === 'fulfilled' ? simpleResult.value : [];
-    const weights = modelResult.status === 'fulfilled' ? modelResult.value : null; const decode = tensor => {
-      const bytes = atob(tensor.data);
-      return Float32Array.from(bytes, character => ((character.charCodeAt(0) << 24) >> 24) * tensor.scale);
-    };
-    if (weights) model = { ...weights, embedding: decode(weights.embedding), w1: decode(weights.w1),
-      b1: decode(weights.b1), wmid: decode(weights.wmid), bmid: decode(weights.bmid),
-      w2: decode(weights.w2), b2: decode(weights.b2) };
     ngrams = ngramResult.status === 'fulfilled' ? ngramResult.value : null;
+    if (!ngrams) {
+      const weights = await fetch('/models/glinter-model.json')
+        .then(r => { if (!r.ok) throw Error('neural fallback unavailable'); return r.json(); })
+        .catch(() => null);
+      if (weights) {
+        const decode = tensor => {
+          const bytes = atob(tensor.data);
+          return Float32Array.from(bytes, character => ((character.charCodeAt(0) << 24) >> 24) * tensor.scale);
+        };
+        model = { ...weights, embedding: decode(weights.embedding), w1: decode(weights.w1),
+          b1: decode(weights.b1), wmid: decode(weights.wmid), bmid: decode(weights.bmid),
+          w2: decode(weights.w2), b2: decode(weights.b2) };
+      }
+    }
+    wordModel = wordsResult.status === 'fulfilled' ? wordsResult.value : null;
     queries = mergeSorted([corpusResult.value, topics, simpleTopics]);
     topicSet = new Set(topics.concat(simpleTopics));
     topicPopularity = popularityResult.status === 'fulfilled' ? popularityResult.value : {};
@@ -170,6 +181,172 @@ function typoSuggestions(key) {
   }
   return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([candidate]) => stem + candidate);
 }
+function spellingGrams(word) {
+  const wrapped = `^${word}$`, result = new Set();
+  for (let i = 0; i <= wrapped.length - 3; i++) result.add(wrapped.slice(i, i + 3));
+  return result;
+}
+function phoneticKey(word) {
+  return word.toLowerCase().replace(/ph/g, 'f').replace(/[ckq]/g, 'k')
+    .replace(/[vz]/g, 's').replace(/[aeiouy]/g, '').replace(/(.)\1+/g, '$1');
+}
+function prepareSpelling() {
+  if (spellingIndex || !wordModel) return;
+  const grams = new Map(), sounds = new Map();
+  const vocabulary = Object.entries(wordModel.vocabulary);
+  for (const [word, frequency] of vocabulary) {
+    if (frequency < 2 || word.length < 3 || word.length > 20 || !/^[a-z]+$/.test(word)) continue;
+    for (const gram of spellingGrams(word)) {
+      if (!grams.has(gram)) grams.set(gram, []);
+      grams.get(gram).push(word);
+    }
+    const sound = phoneticKey(word);
+    if (sound.length >= 2) {
+      if (!sounds.has(sound)) sounds.set(sound, []);
+      sounds.get(sound).push(word);
+    }
+  }
+  spellingIndex = { grams, sounds, vocabulary: vocabulary.map(([word]) => word).sort() };
+}
+function editDistance(a, b) {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  let before = previous;
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      let value = Math.min(previous[j] + 1, current[j - 1] + 1,
+        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        value = Math.min(value, before[j - 2] + 1);
+      }
+      current[j] = value;
+    }
+    before = previous;
+    previous = current;
+  }
+  return previous[b.length];
+}
+function contextualCount(previousWords, word) {
+  if (!wordModel) return 0;
+  const prior = previousWords.slice(-2).join(' ');
+  const exact = wordModel.next[prior]?.find(([candidate]) => candidate === word)?.[1] || 0;
+  const backoff = wordModel.next[previousWords.at(-1)]?.find(([candidate]) => candidate === word)?.[1] || 0;
+  return exact * 3 + backoff;
+}
+function correctionOptions(word, previousWords, allowPrefix) {
+  if (!wordModel || !/^[a-z]{3,24}$/.test(word) || topicSet.has(word) ||
+      (wordModel.vocabulary[word] || 0) > 3) return [];
+  prepareSpelling();
+  const overlap = new Map();
+  for (const gram of spellingGrams(word)) for (const candidate of spellingIndex.grams.get(gram) || []) {
+    if (Math.abs(candidate.length - word.length) <= 3) overlap.set(candidate, (overlap.get(candidate) || 0) + 1);
+  }
+  for (const candidate of spellingIndex.sounds.get(phoneticKey(word)) || []) {
+    overlap.set(candidate, Math.max(overlap.get(candidate) || 0, 2));
+  }
+  const shortlist = [...overlap].sort((a, b) => b[1] - a[1]).slice(0, 250);
+  const options = [];
+  for (const [candidate, shared] of shortlist) {
+    if (candidate === word) continue;
+    const distance = editDistance(word, candidate);
+    if (distance > (word.length >= 9 ? 3 : 2)) continue;
+    const frequency = wordModel.vocabulary[candidate] || 0;
+    const context = contextualCount(previousWords, candidate);
+    const score = Math.log1p(frequency) * .4 + Math.log1p(context) * 1.2 +
+      shared * .25 - distance * 1.15 + (candidate[0] === word[0] ? 1 : -2);
+    if (score > -.1) options.push({ word:candidate, score });
+  }
+  if (allowPrefix && word.length >= 3) {
+    const dictionary = spellingIndex.vocabulary;
+    const start = lowerBound(dictionary, word);
+    for (let i = start; i < dictionary.length && dictionary[i].startsWith(word) && i < start + 80; i++) {
+      const candidate = dictionary[i], frequency = wordModel.vocabulary[candidate] || 0;
+      if (candidate.length - word.length > 12 || frequency < 3) continue;
+      options.push({ word:candidate, score:Math.log1p(frequency) * .5 +
+        Math.log1p(contextualCount(previousWords, candidate)) * 1.2 - (candidate.length - word.length) * .1 });
+    }
+  }
+  const prefixes = options.filter(option => option.word.startsWith(word) && option.word !== word);
+  return (prefixes.some(option => option.score > 1.5) ? prefixes : options)
+    .sort((a, b) => b.score - a.score).slice(0, 6);
+}
+function correctedQueries(input) {
+  if (!wordModel || /[:/@]/.test(input)) return [];
+  const words = input.toLowerCase().trim().split(/\s+/);
+  if (words.length > 18 || words.some(word => !/^[a-z0-9]+$/.test(word))) return [];
+  const multiword = words.length > 1;
+  let beams = [{ words:[], score:0, changed:false }];
+  for (let index = 0; index < words.length; index++) {
+    const next = [];
+    for (const beam of beams) {
+      next.push({ words:[...beam.words, words[index]], score:beam.score, changed:beam.changed });
+      for (const option of correctionOptions(words[index], beam.words, index === words.length - 1)
+        .slice(0, multiword ? 6 : 4)) {
+        next.push({ words:[...beam.words, option.word], score:beam.score + option.score,
+          changed:true });
+      }
+    }
+    beams = next.sort((a, b) => b.score - a.score).slice(0, multiword ? (words.length > 10 ? 20 : 40) : 12);
+  }
+  const corrections = beams.filter(beam => beam.changed).map(beam => {
+    const text = beam.words.join(' ');
+    const exact = multiword && queries[lowerBound(queries, text)] === text;
+    return { text, score:beam.score + (exact ? 5 : 0) };
+  });
+  for (let index = 0; index < words.length; index++) {
+    const token = words[index];
+    if (!wordModel.vocabulary[token] && token.length >= 6 && token.length <= 24) {
+      for (let cut = 2; cut <= token.length - 2; cut++) {
+        const left = token.slice(0, cut), right = token.slice(cut);
+        if ((wordModel.vocabulary[left] || 0) < 5 || (wordModel.vocabulary[right] || 0) < 5) continue;
+        const revised = [...words.slice(0, index), left, right, ...words.slice(index + 1)].join(' ');
+        corrections.push({ text:revised, score:Math.log1p(contextualCount([left], right)) + 1 });
+      }
+    }
+    if (index + 1 < words.length && token.length >= 2 && words[index + 1].length >= 2) {
+      const joined = token + words[index + 1];
+      if ((wordModel.vocabulary[joined] || 0) >= 5) {
+        const revised = [...words.slice(0, index), joined, ...words.slice(index + 2)].join(' ');
+        corrections.push({ text:revised, score:Math.log1p(wordModel.vocabulary[joined]) });
+      }
+    }
+  }
+  return [...new Map(corrections.sort((a, b) => b.score - a.score)
+    .map(item => [item.text, item])).values()].slice(0, multiword ? 5 : 3).map(item => item.text);
+}
+function wordChoices(words, partial = '') {
+  if (!wordModel) return [];
+  const three = words.slice(-3).join(' '), two = words.slice(-2).join(' '), one = words.at(-1);
+  const primary = wordModel.next[three] || wordModel.next[two] || wordModel.next[one] || [];
+  const choices = new Map(primary.filter(([word]) => word.startsWith(partial))
+    .map(([word, count]) => [word, Math.log1p(count) * 1.2]));
+  if (partial.length >= 3) {
+    prepareSpelling();
+    const dictionary = spellingIndex.vocabulary, start = lowerBound(dictionary, partial);
+    for (let i = start; i < dictionary.length && dictionary[i].startsWith(partial) && i < start + 250; i++) {
+      const word = dictionary[i], frequency = wordModel.vocabulary[word] || 0;
+      choices.set(word, (choices.get(word) || 0) + Math.log1p(frequency) * .3 +
+        (topicSet.has(word) ? .5 : 0));
+    }
+  }
+  return [...choices].sort((a, b) => b[1] - a[1]).slice(0, 12);
+}
+function wordCompletions(key) {
+  if (!wordModel || /[:/@0-9]/.test(key) || !/^[a-z ]+$/.test(key) || /\s$/.test(key)) return [];
+  const words = key.split(' '), partial = words.pop();
+  if (partial.length < 3) return [];
+  return wordChoices(words, partial).filter(([word]) => word !== partial)
+    .slice(0, 5).map(([word]) => [...words, word].join(' '));
+}
+function generatedSuggestions(key) {
+  if (!wordModel?.suffixes || !key.startsWith('how to ') || /[:/@0-9]/.test(key) ||
+      !/^[a-z ]+$/.test(key)) return [];
+  const words = key.trim().split(/\s+/);
+  const context = wordModel.suffixes[words.slice(-3).join(' ')] ||
+    wordModel.suffixes[words.slice(-2).join(' ')] || [];
+  return context.slice(0, 8).map(([suffix]) => `${key.trim()} ${suffix}`)
+    .filter(text => text.length <= 80 && queries[lowerBound(queries, text)] !== text).slice(0, 5);
+}
 function rankCandidates(key, probabilities) {
   const candidates = [], continuations = new Map();
   for (let i = lowerBound(queries, key); i < queries.length && queries[i].startsWith(key); i++) {
@@ -202,7 +379,7 @@ function rankCandidates(key, probabilities) {
 self.onmessage = async ({ data }) => {
   if (data.type === 'stop') { cache.clear(); return; }
   const { id, input } = data;
-  if (!input || input.length < 2 || input.length > 80 || /[:/]/.test(input) ||
+  if (!input || input.length < 2 || input.length > 160 || /[:/]/.test(input) ||
       /^(how|what|when|where|who|why|which)(\s+(is|are|to|do|does|the|a|an))*\s*$/i.test(input)) {
     return self.postMessage({ id, suggestions: [], elapsed: 0 });
   }
@@ -212,10 +389,48 @@ self.onmessage = async ({ data }) => {
     const key = input.trim().toLowerCase();
     if (cache.has(key)) return self.postMessage({ id, suggestions: cache.get(key), elapsed: performance.now() - start });
     const probabilities = ngrams ? ngramProbabilities(key) : model ? nextCharacter(key) : null;
-    let suggestions = rankCandidates(key, probabilities);
+    const retrieved = rankCandidates(key, probabilities);
+    const corrected = correctedQueries(input);
+    const generated = generatedSuggestions(corrected[0] || key);
+    const completedWords = wordCompletions(key);
+    const suggestions = [];
+    const add = text => { if (text && !suggestions.includes(text) && suggestions.length < 5) suggestions.push(text); };
+    const prefixCompletion = corrected[0]?.startsWith(key);
+    const lastWord = key.split(' ').at(-1);
+    const correctedWord = corrected[0]?.split(' ').at(-1);
+    const strongCorrection = correctedWord && !prefixCompletion &&
+      (wordModel?.vocabulary[correctedWord] || 0) > (wordModel?.vocabulary[lastWord] || 0) * 10 &&
+      correctedWord.length >= lastWord.length && editDistance(lastWord, correctedWord) <= 1;
+    const shortPrefix = !key.includes(' ') && key.length <= 4 && retrieved.length > 0 && !strongCorrection;
+    const shorterCorrection = retrieved.length > 0 && correctedWord &&
+      correctedWord.length < lastWord.length;
+    if (shortPrefix) {
+      for (const match of retrieved) add(match);
+      for (const term of corrected) add(term);
+    } else if (corrected.length && !shorterCorrection &&
+               (retrieved.length < 3 || strongCorrection ||
+               (key.includes(' ') && !prefixCompletion)) &&
+               (!prefixCompletion || retrieved.length < 2)) {
+      add(corrected[0]);
+      for (const match of generated) add(match);
+      for (const term of corrected) {
+        if (term !== corrected[0]) add(term);
+        for (const match of rankCandidates(term, null).slice(0, 1)) add(match);
+      }
+      for (const match of retrieved) add(match);
+    } else {
+      if (prefixCompletion && key.startsWith('how to ')) {
+        add(corrected[0]);
+        for (const match of retrieved.slice(0, 1)) add(match);
+      } else for (const match of retrieved) add(match);
+      if (retrieved.length < 3 || (prefixCompletion && key.startsWith('how to '))) {
+        for (const match of generated) add(match);
+      }
+      if (retrieved.length < 3) for (const match of completedWords) add(match);
+      for (const match of retrieved) add(match);
+    }
     if (!suggestions.length && queries[lowerBound(queries, key)] !== key) {
-      const corrected = typoSuggestions(key);
-      suggestions = corrected.flatMap(term => [term, ...rankCandidates(term, null).slice(0, 2)]).slice(0, 5);
+      for (const term of typoSuggestions(key)) { add(term); for (const match of rankCandidates(term, null).slice(0, 2)) add(match); }
     }
     cache.set(key, suggestions);
     if (cache.size > 100) cache.delete(cache.keys().next().value);

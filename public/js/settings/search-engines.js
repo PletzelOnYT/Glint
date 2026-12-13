@@ -203,6 +203,49 @@ function formatSearchUrl(searchUrl, query) {
   return searchUrl.split('%s').join(encodeURIComponent(query));
 }
 
+function extractGlintSearchQuery(address) {
+  let visited;
+  try { visited = new URL(address); } catch { return null; }
+  if (!['http:', 'https:'].includes(visited.protocol)) return null;
+  const marker = 'GlintSearchPlaceholder';
+  for (const engine of getSearchEngineCatalog()) {
+    if (!isValidSearchUrlTemplate(engine.searchUrl)) continue;
+    const template = new URL(engine.searchUrl.split('%s').join(marker));
+    if (visited.origin !== template.origin) continue;
+    const pathPlaceholder = template.pathname.includes(marker);
+    if (pathPlaceholder) {
+      const [before, after] = template.pathname.split(marker);
+      if (!visited.pathname.startsWith(before) || !visited.pathname.endsWith(after)) continue;
+    } else if (visited.pathname !== template.pathname) continue;
+    let query = null, valid = true;
+    for (const [name, value] of template.searchParams) {
+      const actual = visited.searchParams.getAll(name);
+      if (actual.length !== 1) { valid = false; break; }
+      if (value.includes(marker)) {
+        const [before, after] = value.split(marker);
+        if (!actual[0].startsWith(before) || !actual[0].endsWith(after)) { valid = false; break; }
+        const extracted = actual[0].slice(before.length, actual[0].length - after.length || undefined);
+        if (query !== null && query !== extracted) { valid = false; break; }
+        query = extracted;
+      } else if (actual[0] !== value) { valid = false; break; }
+    }
+    if (!valid) continue;
+    if (pathPlaceholder) {
+      const [before, after] = template.pathname.split(marker);
+      const encoded = visited.pathname.slice(before.length, visited.pathname.length - after.length || undefined);
+      try {
+        const extracted = decodeURIComponent(encoded);
+        if (query !== null && query !== extracted) continue;
+        query = extracted;
+      } catch { continue; }
+    }
+    if (query && query.trim() && query.length <= 500) {
+      return { query: query.trim(), destinationUrl: visited.href, engineId: engine.id };
+    }
+  }
+  return null;
+}
+
 function resolveGlintSearchUrl(input, defaultEngineId = getDefaultSearchEngineId()) {
   const searchTerm = typeof input === 'string' ? input.trim() : '';
   if (!searchTerm) return null;
@@ -242,5 +285,6 @@ window.glintSearchEngines = {
   saveCustom: saveCustomSearchEngine,
   deleteCustom: deleteCustomSearchEngine,
   formatUrl: formatSearchUrl,
+  extractQuery: extractGlintSearchQuery,
   resolveUrl: resolveGlintSearchUrl
 };

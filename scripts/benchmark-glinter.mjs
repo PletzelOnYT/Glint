@@ -5,10 +5,12 @@ import vm from 'node:vm';
 
 const root = new URL('../', import.meta.url);
 const read = name => readFileSync(new URL(name, root));
-const source = read('public/js/search-suggestions-worker.js').toString();
-const corpus = new Map(['glinter-model', 'queries', 'topics', 'simple-topics', 'topic-popularity']
+const source = (process.env.GLINTER_WORKER ? readFileSync(process.env.GLINTER_WORKER) :
+  read('public/js/search-suggestions-worker.js')).toString();
+const corpus = new Map(['glinter-model', 'queries', 'topics', 'simple-topics', 'squad-queries', 'topic-popularity']
   .map(name => [name, JSON.parse(read(`public/models/${name}.json`))]));
 const compressed = process.env.GLINTER_MODEL ? readFileSync(process.env.GLINTER_MODEL) : read('public/models/glinter-ngrams.bin.gz');
+const compressedWords = read('public/models/glinter-words.json.gz');
 const fixture = JSON.parse(read(`tests/fixtures/glinter-quality-${process.argv.includes('--test') ? 'test' : 'validation'}.json`));
 
 async function predictor(withNgrams) {
@@ -17,6 +19,7 @@ async function predictor(withNgrams) {
     self: { postMessage: message => messages.push(message) },
     fetch: async url => {
       if (url.endsWith('.bin.gz')) return withNgrams ? new Response(compressed) : { ok: false };
+      if (url.endsWith('.json.gz')) return new Response(compressedWords);
       const name = url.split('/').pop().replace('.json', '');
       return { ok: true, json: async () => corpus.get(name) };
     },
@@ -69,9 +72,19 @@ async function benchmark(label, withNgrams) {
     rssIncreaseMiB: +((endRss - rssBefore) / 1048576).toFixed(1),
     peakRssMiB: +(peakRss / 1048576).toFixed(1),
     peakRssIncreaseMiB: +((peakRss - rssBefore) / 1048576).toFixed(1),
+    ...(process.argv.includes('--ranks') ? {ranks:results.map(({input,rank})=>({input,rank}))} : {}),
     failures: results.filter(result => !result.relevant).map(({ input, expected, actual }) => ({ input, expected, actual }))
   }, null, 2));
 }
 
-if (!process.argv.includes('--ngram-only')) await benchmark('neural fallback', false);
-if (!process.argv.includes('--neural-only')) await benchmark('neural + statistical Glinter', true);
+if (process.argv.includes('--probe')) {
+  const predict = await predictor(true);
+  for (const input of ['javas', 'computer s', 'how to beco', 'how to lern pythn', 'wether', 'wethr', 'weatehr',
+    'wheather', 'githb', 'minecarft', 'youtbe', 'resturants near me', 'what is the int']) {
+    const result = await predict(input);
+    console.log(input, JSON.stringify(result.suggestions), result.error || '', result.elapsed.toFixed(2));
+  }
+} else {
+  if (!process.argv.includes('--ngram-only')) await benchmark('neural fallback', false);
+  if (!process.argv.includes('--neural-only')) await benchmark('neural + statistical Glinter', true);
+}

@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const source = readFileSync(new URL('../public/js/search-suggestions.js', import.meta.url), 'utf8');
+const engineSource = readFileSync(new URL('../public/js/settings/search-engines.js', import.meta.url), 'utf8');
 function context() {
   const storage = new Map();
   const localStorage = { getItem:key=>storage.get(key)||null, setItem:(key,value)=>storage.set(key,value) };
   const window = { tabs:{}, dispatchEvent() {} };
-  const sandbox = vm.createContext({ window, localStorage, CustomEvent:class{}, Date, Object, document:{addEventListener(){} } });
+  const sandbox = vm.createContext({ window, localStorage, CustomEvent:class{}, Date, Object, URL,
+    document:{addEventListener(){} } });
+  vm.runInContext(engineSource,sandbox);
   vm.runInContext(source.slice(0, source.indexOf("document.addEventListener('DOMContentLoaded'")), sandbox);
   return { window, storage };
 }
@@ -22,6 +25,44 @@ test('preferences persist and history is ranked without leaking into disabled so
   assert.ok(!window.glintSuggestions.candidates('glint').some(x=>['search','history'].includes(x.type)));
   assert.equal(window.glintSuggestions.getPreferences().ai,true);
   assert.ok(storage.has('glint_suggestion_preferences'));
+});
+test('recognized search URLs display decoded queries and retain their destinations', () => {
+  const {window}=context();
+  const cases=[
+    ['https://duckduckgo.com/?q=apple%20maps','apple maps'],
+    ['https://www.google.com/search?q=c%2B%2B+guide','c++ guide'],
+    ['https://www.bing.com/search?q=%E6%97%A5%E6%9C%AC+maps','日本 maps'],
+    ['https://search.yahoo.com/search?p=blue+sky','blue sky'],
+    ['https://search.brave.com/search?q=rust%20book','rust book'],
+    ['https://www.startpage.com/sp/search?query=hello+world','hello world'],
+    ['https://www.ecosia.org/search?q=trees','trees']
+  ];
+  for(const [url,expected] of cases) assert.equal(window.glintSearchEngines.extractQuery(url)?.query,expected);
+  assert.equal(window.glintSearchEngines.extractQuery('https://example.com/?q=apple'),null);
+  assert.equal(window.glintSearchEngines.extractQuery('https://duckduckgo.com/news?q=apple'),null);
+  const custom=window.glintSearchEngines.saveCustom({name:'Example',shortcut:'ex',
+    searchUrl:'https://search.example/find?term=%s&src=glint'});
+  assert.ok(custom.engine);
+  assert.equal(window.glintSearchEngines.extractQuery('https://search.example/find?term=blue+moon&src=glint')?.query,'blue moon');
+  const customPath=window.glintSearchEngines.saveCustom({name:'Path',shortcut:'path',
+    searchUrl:'https://search.example/results/%s?src=glint'});
+  assert.ok(customPath.engine);
+  assert.equal(window.glintSearchEngines.extractQuery('https://search.example/results/c%2B%2B?src=glint')?.query,'c++');
+  assert.equal(window.glintSearchEngines.extractQuery('https://search.example/results/guide?src=other'),null);
+  const repeated=window.glintSearchEngines.saveCustom({name:'Repeated',shortcut:'repeat',
+    searchUrl:'https://search.example/query?q=%s&terms=%s'});
+  assert.ok(repeated.engine);
+  assert.equal(window.glintSearchEngines.extractQuery('https://search.example/query?q=apple+maps&terms=apple+maps')?.query,'apple maps');
+  assert.equal(window.glintSearchEngines.extractQuery('https://search.example/query?q=apple&terms=orange'),null);
+  const destination=cases[0][0];
+  window.glintSuggestions.recordVisit(destination);
+  window.glintSuggestions.recordSearch('apple maps');
+  const rows=window.glintSuggestions.candidates('apple maps');
+  assert.equal(rows.filter(row=>row.text==='apple maps').length,1);
+  assert.equal(rows[0].type,'search');
+  assert.equal(rows[0].destinationUrl,destination);
+  window.glintSuggestions.remove(rows[0]);
+  assert.ok(!window.glintSuggestions.candidates('apple maps').some(row=>row.destinationUrl===destination));
 });
 test('history deletion and invalid stored data are safe', () => {
   const {window,storage}=context();
@@ -86,11 +127,13 @@ test('quantized worker predicts locally and keeps a statistical corpus fallback'
 test('Glinter loads the compressed local character model and keeps warm predictions responsive', async () => {
   const workerSource=readFileSync(new URL('../public/js/search-suggestions-worker.js', import.meta.url),'utf8');
   const compressed=readFileSync(new URL('../public/models/glinter-ngrams.bin.gz', import.meta.url));
+  const compressedWords=readFileSync(new URL('../public/models/glinter-words.json.gz', import.meta.url));
   const files=Object.fromEntries(['glinter-model','queries','topics','simple-topics','topic-popularity']
     .map(name=>[name,JSON.parse(readFileSync(new URL(`../public/models/${name}.json`,import.meta.url)))]));
   const messages=[];
   const sandbox=vm.createContext({self:{postMessage:message=>messages.push(message)},
     fetch:async url=>url.endsWith('.bin.gz')?new Response(compressed):
+      url.endsWith('.json.gz')?new Response(compressedWords):
       {ok:true,json:async()=>files[url.split('/').pop().replace('.json','')]},
     atob,Float32Array,Float64Array,Uint32Array,Uint8Array,DataView,Response,DecompressionStream,
     Math,performance,Promise,Error});
@@ -101,4 +144,9 @@ test('Glinter loads the compressed local character model and keeps warm predicti
   await sandbox.self.onmessage({data:{id:2,input:'climate c'}});
   assert.equal(messages[1].error,undefined);
   assert.ok(messages[1].elapsed<100,`warm inference took ${messages[1].elapsed} ms`);
+  for(const [id,input,expected] of [[3,'githb','github'],[4,'wether','weather'],
+    [5,'resturants near me','restaurants near me'],[6,'how to lern pythn','how to learn python']]) {
+    await sandbox.self.onmessage({data:{id,input}});
+    assert.equal(messages.at(-1).suggestions[0],expected);
+  }
 });
