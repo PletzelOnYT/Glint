@@ -1,6 +1,6 @@
 importScripts('/controller/controller.sw.js');
 
-const CACHE_VERSION = 'glint-v23';
+const CACHE_VERSION = 'glint-v24';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [

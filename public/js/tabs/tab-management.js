@@ -157,6 +157,7 @@ function closeTab(tabId) {
 }
 
 function setActiveTab(tabId) {
+  window.dispatchEvent(new Event('glint:tab-changed'));
   const tabs = window.tabs || {};
   const prevTabId = window.activeTabId || 'newtab';
   const newTabPage = document.querySelector('.new-tab-page');

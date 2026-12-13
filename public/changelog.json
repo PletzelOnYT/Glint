@@ -3,6 +3,22 @@
   "entries": [
     {
       "releaseDate": "2026-12-13",
+      "added": [],
+      "improvements": [
+        "Select the full current address on first click or Cmd/Ctrl + L while preserving subsequent clicks, double-click word selection, and mouse-drag text selection.",
+        "Use a compact circular clock icon for previously searched queries."
+      ],
+      "bugFixes": [
+        "Keep typed address and New Tab search text unchanged while AI predictions arrive; only keyboard selection or clicking a suggestion populates it.",
+        "Dismiss the entire autocomplete popup on Enter, Escape, outside click, navigation, and tab changes; invalidate pending predictions so they cannot reopen it.",
+        "Keep hover from selecting a suggestion for Enter, and preserve an explicitly selected suggestion during asynchronous result updates."
+      ],
+      "version": "2.8.1",
+      "releaseChannel": "Development",
+      "updateType": "patch"
+    },
+    {
+      "releaseDate": "2026-12-13",
       "added": [
         "Added 2,227,535 filtered human search phrases from a second pinned AmazonQAC shard in a compact, lazy-loaded index, bringing the runtime corpus to 5,833,344 distinct phrases.",
         "Added contextual tail suggestions for long searches with sparse full-prefix matches, displaying a shortened related query while preserving its full search text for selection.",

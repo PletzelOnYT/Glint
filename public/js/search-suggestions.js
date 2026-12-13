@@ -99,13 +99,55 @@ window.glintSuggestions = { getPreferences:getSuggestionPreferences, setPreferen
 
 document.addEventListener('DOMContentLoaded', () => {
   let worker, timer, requestId = 0, activeInput = null, selectedKey = null, rows = [];
-  let userText = '', originalSelection = null, inlineKey = null, composing = false;
+  let userText = '', originalSelection = null, composing = false;
   const controls = [document.querySelector('.address-bar-input'), document.querySelector('.main-search-input')].filter(Boolean);
   const popups = new Map();
   const predictionCache = new Map(), pendingQueries = new Map();
   const searchIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
-  const historyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 17v-5h5M12 7v5l3 2"/></svg>';
+  const historyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
   const keyOf = row => row.type === 'search-action' ? 'action' : row.text.toLowerCase();
+
+  const addressInput = controls[0];
+  if (addressInput) {
+    // Chromium arms select-all only for the click that first focuses the
+    // omnibox, then applies it after release so drag and double-click native
+    // selections are not clobbered.
+    let selectOnClick = false, startX = 0, startY = 0, firstClickCaret = null;
+    addressInput.addEventListener('pointerdown', event => {
+      selectOnClick = event.button === 0 &&
+        document.activeElement !== addressInput;
+      startX = event.clientX;
+      startY = event.clientY;
+    });
+    addressInput.addEventListener('pointermove', event => {
+      if (selectOnClick && Math.hypot(event.clientX - startX, event.clientY - startY) > 4) {
+        selectOnClick = false;
+      }
+    });
+    addressInput.addEventListener('pointercancel', () => { selectOnClick = false; });
+    addressInput.addEventListener('pointerup', () => {
+      if (selectOnClick) firstClickCaret = addressInput.selectionStart;
+    });
+    addressInput.addEventListener('mousedown', event => {
+      if (event.detail === 2 && firstClickCaret !== null) {
+        addressInput.setSelectionRange(firstClickCaret, firstClickCaret);
+        firstClickCaret = null;
+      }
+    });
+    addressInput.addEventListener('click', event => {
+      if (selectOnClick && event.detail === 1) {
+        addressInput.setSelectionRange(0, addressInput.value.length, 'backward');
+      }
+      selectOnClick = false;
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key.toLowerCase() !== 'l' || !(event.metaKey || event.ctrlKey) ||
+          event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      addressInput.focus();
+      addressInput.setSelectionRange(0, addressInput.value.length, 'backward');
+    });
+  }
 
   for (const input of controls) {
     const popup = document.createElement('div');
@@ -128,8 +170,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     input.addEventListener('input', () => { if (!composing) { captureInput(input); update(input); } });
     input.addEventListener('focus', () => { captureInput(input); update(input); });
+    input.addEventListener('blur', () => close());
     input.addEventListener('keydown', event => {
       if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+      if (event.key === 'Enter' && !selectedKey) { close(false); return; }
       if (!rows.length || popup.hidden) return;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
@@ -155,24 +199,28 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   document.addEventListener('pointerdown', event => {
-    if (!event.target.closest('.glint-suggestions,.address-bar-container,.search-bar')) close();
+    if (!event.target.closest('.glint-suggestions,.address-bar-input,.main-search-input')) close();
   });
+  window.addEventListener('blur', () => close());
+  window.addEventListener('glint:search', () => close(false));
+  window.addEventListener('glint:navigation-start', () => close(false));
+  window.addEventListener('glint:tab-changed', () => close(false));
 
   function captureInput(input) {
     if (activeInput && activeInput !== input) restoreInput(activeInput);
     userText = input.value;
     originalSelection = { start:input.selectionStart, end:input.selectionEnd, direction:input.selectionDirection };
     selectedKey = null;
-    inlineKey = null;
   }
 
   function restoreInput(input) {
     if (!input) return;
-    if (input.value !== userText) input.value = userText;
-    if (originalSelection && document.activeElement === input) {
-      input.setSelectionRange(originalSelection.start, originalSelection.end, originalSelection.direction);
+    if (input.value !== userText) {
+      input.value = userText;
+      if (originalSelection && document.activeElement === input) {
+        input.setSelectionRange(originalSelection.start, originalSelection.end, originalSelection.direction);
+      }
     }
-    inlineKey = null;
   }
 
   function close(restore = true) {
@@ -186,7 +234,6 @@ document.addEventListener('DOMContentLoaded', () => {
     activeInput = null;
     rows = [];
     selectedKey = null;
-    inlineKey = null;
   }
 
   function choose(row, input) {
@@ -208,7 +255,6 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (row) {
         activeInput.value = row.text;
         activeInput.setSelectionRange(row.text.length, row.text.length);
-        inlineKey = null;
       }
     }
     for (const item of popup.children) {
@@ -231,7 +277,6 @@ document.addEventListener('DOMContentLoaded', () => {
     label.className = 'glint-suggestion-label';
     copy.append(label);
     item.append(icon, copy);
-    item.addEventListener('pointerenter', () => select(item.dataset.key, false));
     item.addEventListener('click', () => {
       const row = rows.find(candidate => keyOf(candidate) === item.dataset.key);
       if (row && activeInput) choose(row, activeInput);
@@ -313,22 +358,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (input.getAttribute('aria-expanded') !== String(visible)) input.setAttribute('aria-expanded', String(visible));
   }
 
-  function applyInline(input) {
-    if (rows.some(row => row.type === 'tail')) { if (inlineKey) restoreInput(input); return; }
-    if (selectedKey || composing || document.activeElement !== input || userText.length < 3 ||
-        /[:/]/.test(userText) || /\s$/.test(userText) || !originalSelection ||
-        originalSelection.start !== userText.length || originalSelection.end !== userText.length) return;
-    const row = rows.find(candidate => candidate.type !== 'search-action' && candidate.type !== 'tail' &&
-      candidate.text.toLowerCase().startsWith(userText.toLowerCase()) && candidate.text.length > userText.length);
-    if (!row) { if (inlineKey) restoreInput(input); return; }
-    if (inlineKey === keyOf(row) && input.value === row.text) return;
-    input.value = row.text;
-    input.setSelectionRange(userText.length, row.text.length);
-    inlineKey = keyOf(row);
-  }
-
   function mergeRows(query, predictions, tails = {}) {
     const seen = new Set();
+    const selectedRow = rows.find(row => keyOf(row) === selectedKey);
     const next = [];
     const add = row => {
       const key = keyOf(row);
@@ -336,6 +368,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     add({ text: query, type: 'search-action' });
     for (const row of window.glintSuggestions.candidates(query)) add(row);
+    if (selectedRow && selectedRow.type !== 'search-action') add(selectedRow);
     const predicted = predictions === null
       ? rows.filter(row => row.type === 'ai' && row.text.toLowerCase().startsWith(query.toLowerCase()))
       : predictions.map(text => ({ text, type: tails?.[text] ? 'tail' : 'ai', tail:tails?.[text] }));
@@ -363,11 +396,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (predictionCache.size > 100) predictionCache.delete(predictionCache.keys().next().value);
       }
       if (data.id !== requestId || !activeInput || !getSuggestionPreferences().ai) return;
-      const previousSelection = selectedKey;
       mergeRows(userText.trim(), data.suggestions, data.tails);
-      if (previousSelection && !selectedKey) restoreInput(activeInput);
       render(activeInput);
-      applyInline(activeInput);
     };
     return worker;
   }
@@ -385,11 +415,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const query = userText.trim();
     if (!query) { close(); return; }
     const cached = predictionCache.get(query.toLowerCase());
-    const previousSelection = selectedKey;
     mergeRows(query, cached?.suggestions || null, cached?.tails);
-    if (previousSelection && !selectedKey) restoreInput(input);
     render(input);
-    applyInline(input);
     if (!getSuggestionPreferences().ai || cached || /^\w+:\/\//.test(query)) return;
     timer = setTimeout(() => {
       ensureWorker();

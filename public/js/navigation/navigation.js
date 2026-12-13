@@ -35,6 +35,7 @@ function showProxyFrame(tabId, frame) {
 function navigateTo(url, tabId, isHistoryNavigation = false) {
   const tabs = window.tabs || {};
   const addressBarInput = document.querySelector('.address-bar-input');
+  window.dispatchEvent(new Event('glint:navigation-start'));
 
   if (!tabs[tabId]) {
     tabs[tabId] = { url: '', title: 'New Tab', favicon: '', isNewTab: true };

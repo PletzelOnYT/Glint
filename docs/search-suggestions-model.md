@@ -15,6 +15,8 @@ The **9,600,000-parameter next-word model** learns 96-dimensional context and ta
 
 Decoded search-result URLs retain a history source and clock icon. New searches use a magnifying glass. Where available, visited websites retain a cached favicon and title. Shift + Delete removes a selected saved search or history entry.
 
+Typing keeps the address bar and New Tab search text exactly as entered. Suggestions appear only in the dropdown until a row is selected with an arrow key or clicked. First-click focus on a URL selects the entire address bar; a subsequent click or drag uses native text selection. Cmd + L and Ctrl + L select the address bar. The [Chromium omnibox view](https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ui/views/omnibox/omnibox_view_views.cc) applies first-click selection on mouse release and avoids clobbering drag or double-click selections; Glint follows that interaction with a native HTML input.
+
 The server must avoid adding a second compression layer to `.gz` assets and must pass model byte-range requests through the service worker. Otherwise lazy loading or decompression can fail.
 
 ## Training data and licenses
