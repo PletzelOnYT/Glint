@@ -68,6 +68,8 @@ fastify.addHook("onSend", async (request, reply, payload) => {
 	const pathname = request.url.split("?", 1)[0];
 	if (pathname === "/reset-cache") {
 		reply.header("Cache-Control", "no-store");
+	} else if (pathname.startsWith("/models/")) {
+		reply.header("Cache-Control", "no-cache");
 	} else if (
 		pathname === "/" ||
 		pathname === "/index.html" ||

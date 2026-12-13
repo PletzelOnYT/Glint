@@ -1,6 +1,6 @@
 {
   "name": "Glinter neural words",
-  "architecture": "learned 96-dimensional context and target embeddings; negative-sampling next-word ranking; continued on human search queries",
+  "architecture": "learned 96-dimensional context and target embeddings; negative-sampling next-word ranking; continued on human searches, older queries, and PAQ questions",
   "trainableParameters": 9600000,
   "vocabularySize": 50000,
   "contextWords": 3,
@@ -9,18 +9,18 @@
   "seed": 2506,
   "negativeSamples": 5,
   "trainingSeconds": 447.1,
-  "bytes": 4381447,
-  "fineTuningRuns": 9,
-  "fineTuningExamples": 1550000,
+  "bytes": 4594504,
+  "fineTuningRuns": 12,
+  "fineTuningExamples": 1850000,
   "validationHuman": {
     "examples": 12000,
-    "sampled32Accuracy": 0.44408333333333333,
-    "sampled32Loss": 2.1697495809149046
+    "sampled32Accuracy": 0.49433333333333335,
+    "sampled32Loss": 1.9894097398089465
   },
   "validationWiki": {
     "examples": 12000,
-    "sampled32Accuracy": 0.43216666666666664,
-    "sampled32Loss": 2.161629420250987
+    "sampled32Accuracy": 0.40891666666666665,
+    "sampled32Loss": 2.2238618681442754
   },
   "preFineTuningValidation": {
     "examples": 12000,
@@ -32,11 +32,16 @@
     "sampled32Accuracy": 0.35025,
     "sampled32Loss": 2.4745521545410156
   },
-  "fineTuningTokensRead": 28504244,
+  "fineTuningTokensRead": 51485355,
   "checkpoint": "training/checkpoints/glinter-neural-words-best.npz",
   "validationHumanExtra": {
     "examples": 12000,
-    "sampled32Accuracy": 0.40325,
-    "sampled32Loss": 2.3132068955619887
+    "sampled32Accuracy": 0.453,
+    "sampled32Loss": 2.1321258331099426
+  },
+  "validationPaq": {
+    "examples": 12000,
+    "sampled32Accuracy": 0.5194166666666666,
+    "sampled32Loss": 1.8369855616643194
   }
 }

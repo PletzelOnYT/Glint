@@ -23,6 +23,8 @@ const largeBinary = read('public/models/glinter-large.bin');
 const humanBinary = read('public/models/glinter-human.bin');
 const extraIndex = parse('public/models/glinter-human-extra-index.json');
 const extraBinary = read('public/models/glinter-human-extra.bin');
+const paqIndex = parse('public/models/glinter-paq-index.json');
+const paqBinary = read('public/models/glinter-paq.bin');
 const excluded = new Set(parse('tests/fixtures/glinter-exclusions.json').queryHashes);
 const heldOut = [...new Set(['queries', 'topics', 'simulated'].flatMap(name => corpus.get(name)))]
   .filter(query => excluded.has(createHash('sha256').update(query).digest('hex')));
@@ -81,10 +83,12 @@ const sandbox = vm.createContext({
     if (url.endsWith('glinter-large-index.json')) return {ok:true,json:async()=>largeIndex};
     if (url.endsWith('glinter-human-index.json')) return {ok:true,json:async()=>humanIndex};
     if (url.endsWith('glinter-human-extra-index.json')) return {ok:true,json:async()=>extraIndex};
+    if (url.endsWith('glinter-paq-index.json')) return {ok:true,json:async()=>paqIndex};
     if (url.endsWith('glinter-large.bin') || url.endsWith('glinter-human.bin') ||
-        url.endsWith('glinter-human-extra.bin')) {
+        url.endsWith('glinter-human-extra.bin') || url.endsWith('glinter-paq.bin')) {
       const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);
-      const file=url.endsWith('glinter-human-extra.bin')?extraBinary:
+      const file=url.endsWith('glinter-paq.bin')?paqBinary:
+        url.endsWith('glinter-human-extra.bin')?extraBinary:
         url.endsWith('glinter-human.bin')?humanBinary:largeBinary;
       return new Response(file.subarray(Number(a),Number(b)+1),{status:206});
     }

@@ -62,6 +62,10 @@ scripts are documented in `docs/glinter-datasets.md`. Check source licenses and
 privacy before incorporating more data. Keep official test terms out of the
 runtime index and all training. Mine failures from training data only; never use
 validation or official test results to choose targeted examples or checkpoints.
+The PAQ-L1 question index is a distinct CC BY-SA 3.0 synthetic source with a
+pinned archive hash and separate frozen validation/test buckets. Do not count
+it as human search logs or train on its held-out questions. Preserve its
+attribution and change notice when updating derived data.
 Compare against the frozen validation setup after each training epoch, retain
 the best checkpoint, and run the official test only for final reporting.
 Report actual accuracy, loss, query coverage, exact-query recovery, warm latency,

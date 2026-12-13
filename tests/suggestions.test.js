@@ -4,6 +4,13 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const source = readFileSync(new URL('../public/js/search-suggestions.js', import.meta.url), 'utf8');
 const engineSource = readFileSync(new URL('../public/js/settings/search-engines.js', import.meta.url), 'utf8');
+test('PAQ question ranges stay small enough for lazy worker loading', () => {
+  const index=JSON.parse(readFileSync(new URL('../public/models/glinter-paq-index.json', import.meta.url)));
+  assert.ok(index.recordCount>=1000000);
+  const ranges=Object.values(index.ranges);
+  assert.ok(ranges.every(([, , rows])=>rows<=5000));
+  assert.equal(ranges.reduce((sum,[, , rows])=>sum+rows,0),index.recordCount);
+});
 function context() {
   const storage = new Map();
   const localStorage = { getItem:key=>storage.get(key)||null, setItem:(key,value)=>storage.set(key,value) };
@@ -145,9 +152,12 @@ test('Glinter loads the compressed local character model and keeps warm predicti
   const human=readFileSync(new URL('../public/models/glinter-human.bin', import.meta.url));
   const extraIndex=JSON.parse(readFileSync(new URL('../public/models/glinter-human-extra-index.json', import.meta.url)));
   const extra=readFileSync(new URL('../public/models/glinter-human-extra.bin', import.meta.url));
+  const paqIndex=JSON.parse(readFileSync(new URL('../public/models/glinter-paq-index.json', import.meta.url)));
+  const paq=readFileSync(new URL('../public/models/glinter-paq.bin', import.meta.url));
   const files=Object.fromEntries(['glinter-model','queries','topics','simple-topics','topic-popularity']
     .map(name=>[name,JSON.parse(readFileSync(new URL(`../public/models/${name}.json`,import.meta.url)))]));
   const messages=[];
+  let paqRequests=0;
   const sandbox=vm.createContext({self:{postMessage:message=>messages.push(message)},
     fetch:async (url,options={})=>url.endsWith('glinter-ngrams.bin.gz')?new Response(compressed):
       url.endsWith('glinter-neural-words.bin.gz')?new Response(neuralWords):
@@ -156,9 +166,11 @@ test('Glinter loads the compressed local character model and keeps warm predicti
       url.endsWith('glinter-large-index.json')?{ok:true,json:async()=>index}:
       url.endsWith('glinter-human-index.json')?{ok:true,json:async()=>humanIndex}:
       url.endsWith('glinter-human-extra-index.json')?{ok:true,json:async()=>extraIndex}:
+      url.endsWith('glinter-paq-index.json')?{ok:true,json:async()=>paqIndex}:
       url.endsWith('glinter-large.bin')?new Response(large.subarray(...(()=>{const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);return [Number(a),Number(b)+1]})()),{status:206}):
       url.endsWith('glinter-human.bin')?new Response(human.subarray(...(()=>{const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);return [Number(a),Number(b)+1]})()),{status:206}):
       url.endsWith('glinter-human-extra.bin')?new Response(extra.subarray(...(()=>{const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);return [Number(a),Number(b)+1]})()),{status:206}):
+      url.endsWith('glinter-paq.bin')?(()=>{paqRequests++;const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);return new Response(paq.subarray(Number(a),Number(b)+1),{status:206});})():
       {ok:true,json:async()=>files[url.split('/').pop().replace('.json','')]},
     atob,Float32Array,Float64Array,Uint32Array,Uint8Array,Int8Array,DataView,TextDecoder,Response,DecompressionStream,
     Math,performance,Promise,Error});
@@ -166,6 +178,7 @@ test('Glinter loads the compressed local character model and keeps warm predicti
   await sandbox.self.onmessage({data:{id:1,input:'computer s'}});
   assert.equal(messages.at(-1).error,undefined);
   assert.ok(messages.at(-1).suggestions.some(value=>value.startsWith('computer science')));
+  assert.equal(paqRequests,0,'ordinary input should not fetch question partitions');
   await sandbox.self.onmessage({data:{id:2,input:'computer s'}});
   const warm=messages.at(-1);
   assert.equal(warm.error,undefined);
@@ -175,6 +188,8 @@ test('Glinter loads the compressed local character model and keeps warm predicti
     await sandbox.self.onmessage({data:{id,input}});
     assert.equal(messages.at(-1).suggestions[0],expected);
   }
+  await sandbox.self.onmessage({data:{id:7,input:'why is the sky'}});
+  assert.ok(paqRequests>0,'question suggestions should load a PAQ prefix range');
   for (const [id,input,expected] of [[7,'best gaming','best gaming pc'],
     [8,'why is the sky','why is the sky blue'],[9,'why is the sky b','why is the sky blue'],
     [10,'1 gallon','1 gallon water bottle'],[11,'g','gaming laptop']]) {

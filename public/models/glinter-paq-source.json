@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "collectedAt": "2026-12-13",
+  "source": "https://dl.fbaipublicfiles.com/paq/v1/PAQ_L1.tar.gz",
+  "license": "CC-BY-SA-3.0",
+  "sourceSha256": "5ff856feb3c1eca84f942b4fe82afc44d80357bdbc541a88de7adac413072ca0",
+  "sourceRows": 14143704,
+  "selection": "filtered English question forms; fixed hash buckets 0/1 reserved for validation/test, buckets 2-21 for training; old frozen cases and existing phrases excluded",
+  "trainingQueries": 2495258,
+  "validationQueries": 19346,
+  "testQueries": 19835,
+  "rejected": {
+    "format": 1641211,
+    "existing": 1939,
+    "old_frozen": 424
+  },
+  "prefixGroups": 7499,
+  "binaryBytes": 36663427,
+  "indexBytes": 257951,
+  "sourceAuthors": "Patrick Lewis, Yuxiang Wu, Linqing Liu, Pasquale Minervini, Heinrich Küttler, Aleksandra Piktus, Pontus Stenetorp, and Sebastian Riedel",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "changes": "Only question text retained; normalized, format-screened, hash-sampled, deduplicated, and prefix-partitioned for autocomplete"
+}

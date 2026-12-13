@@ -19,6 +19,8 @@ const humanIndex = JSON.parse(read('public/models/glinter-human-index.json'));
 const humanFile = read('public/models/glinter-human.bin');
 const extraIndex = JSON.parse(read('public/models/glinter-human-extra-index.json'));
 const extraFile = read('public/models/glinter-human-extra.bin');
+const paqIndex = JSON.parse(read('public/models/glinter-paq-index.json'));
+const paqFile = read('public/models/glinter-paq.bin');
 const fixture = JSON.parse(read(`tests/fixtures/glinter-quality-${process.argv.includes('--test') ? 'test' : 'validation'}.json`));
 
 async function predictor(withNgrams) {
@@ -33,6 +35,7 @@ async function predictor(withNgrams) {
       if (url.endsWith('glinter-large-index.json')) return { ok:true, json:async () => largeIndex };
       if (url.endsWith('glinter-human-index.json')) return { ok:true, json:async () => humanIndex };
       if (url.endsWith('glinter-human-extra-index.json')) return { ok:true, json:async () => extraIndex };
+      if (url.endsWith('glinter-paq-index.json')) return { ok:true, json:async () => paqIndex };
       if (url.endsWith('glinter-large.bin')) {
         const [, from, to] = options.headers.Range.match(/bytes=(\d+)-(\d+)/);
         return new Response(largeFile.subarray(Number(from), Number(to) + 1), { status:206 });
@@ -44,6 +47,10 @@ async function predictor(withNgrams) {
       if (url.endsWith('glinter-human-extra.bin')) {
         const [, from, to] = options.headers.Range.match(/bytes=(\d+)-(\d+)/);
         return new Response(extraFile.subarray(Number(from), Number(to) + 1), { status:206 });
+      }
+      if (url.endsWith('glinter-paq.bin')) {
+        const [, from, to] = options.headers.Range.match(/bytes=(\d+)-(\d+)/);
+        return new Response(paqFile.subarray(Number(from), Number(to) + 1), { status:206 });
       }
       const name = url.split('/').pop().replace('.json', '');
       return { ok: true, json: async () => corpus.get(name) };

@@ -3,6 +3,24 @@
   "entries": [
     {
       "releaseDate": "2026-12-13",
+      "added": [
+        "Added 2,495,258 filtered PAQ-L1 generated questions in a separate lazy-loaded index, bringing Glinter to 8,328,602 distinct runtime phrases with source attribution and frozen validation and test splits.",
+        "Added a repeatable, source-hash-pinned PAQ preparation pipeline and independent question and neural evaluation harnesses."
+      ],
+      "improvements": [
+        "Fine-tuned the 9,600,000-parameter local neural next-word ranker on broad questions while retaining human-query and Wikipedia validation guardrails.",
+        "Improved held-out question suggestion coverage from 68.62% to 81.36% and top-five intended next-word recovery from 28.18% to 38.52% on the same 5,000-case validation set.",
+        "Expanded the counted word continuation graph with PAQ context and improved question word-boundary ranking, while keeping the new question index loaded only when needed."
+      ],
+      "bugFixes": [
+        "Prevented complete question words from being displaced by unrelated longer words that share the same prefix."
+      ],
+      "version": "2.9.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-13",
       "added": [],
       "improvements": [
         "Select the full current address on first click or Cmd/Ctrl + L while preserving subsequent clicks, double-click word selection, and mouse-drag text selection.",

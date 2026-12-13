@@ -46,6 +46,13 @@ def queries():
                 source.seek(offset)
                 for line in gzip.decompress(source.read(length)).decode().splitlines():
                     yield line.rsplit('\t', 1)[0]
+    paq_index_path = MODELS / 'glinter-paq-index.json'
+    if paq_index_path.exists():
+        paq_index = json.loads(paq_index_path.read_text())['ranges']
+        with (MODELS / 'glinter-paq.bin').open('rb') as source:
+            for offset, length, _ in paq_index.values():
+                source.seek(offset)
+                yield from gzip.decompress(source.read(length)).decode().splitlines()
 
 
 for query in queries():

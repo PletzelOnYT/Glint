@@ -46,8 +46,8 @@ def tokens(query):
     return TOKEN.findall(query.lower())[:18]
 
 
-def load_model():
-    raw = gzip.decompress((MODELS / 'glinter-neural-words.bin.gz').read_bytes())
+def load_model(path=None):
+    raw = gzip.decompress((Path(path) if path else MODELS / 'glinter-neural-words.bin.gz').read_bytes())
     if raw[:5] != b'GLNW1':
         raise ValueError('Invalid neural model')
     size, dimensions, vocab_bytes, scale_in, scale_out = struct.unpack_from('<IIIff', raw, 5)
@@ -111,6 +111,13 @@ def evaluate(input_weights, output_weights, contexts, targets, negatives):
             'sampled32Loss': loss / len(targets)}
 
 
+def validation_score(human, extra, wiki, paq):
+    if paq and extra:
+        return sum(result['sampled32Loss'] for result in (human, extra, wiki, paq)) / 4
+    human_loss = .35 * (human['sampled32Loss'] + extra['sampled32Loss']) if extra else .7 * human['sampled32Loss']
+    return human_loss + .3 * wiki['sampled32Loss']
+
+
 def save_model(vocab, input_weights, output_weights):
     def quantize(matrix):
         scale = float(np.max(np.abs(matrix)) / 127) or 1.0
@@ -136,6 +143,10 @@ def main(epochs):
         vocab = checkpoint['vocab'].tolist()
         input_weights, output_weights = checkpoint['input'].copy(), checkpoint['output'].copy()
         state = json.loads(STATE.read_text())
+        if (MODELS / 'glinter-paq-index.json').exists() and state.get('phase') != 'paq-v1':
+            state['phase'] = 'paq-v1'
+            state['phaseEpochs'] = 0
+            state['bestScore'] = None
         if len(vocab) < 50000 and (MODELS / 'glinter-human-extra-index.json').exists():
             counts = Counter()
             for query in indexed_queries('human-extra'):
@@ -168,6 +179,11 @@ def main(epochs):
     human_ctx, human_target, human_queries, human_tokens = examples(chain(*human_sources), ids, 1200000, 4)
     wiki_ctx, wiki_target, wiki_count, wiki_tokens = examples(wiki_queries(), ids, 350000, 5)
     context_parts, target_parts = [human_ctx, wiki_ctx], [human_target, wiki_target]
+    paq_count = paq_tokens = 0
+    if (MODELS / 'glinter-paq-index.json').exists():
+        paq_ctx, paq_target, paq_count, paq_tokens = examples(indexed_queries('paq'), ids, 300000, 6)
+        context_parts.append(paq_ctx)
+        target_parts.append(paq_target)
     hard_count = 0
     hard_path = os.environ.get('GLINTER_HARD_EXAMPLES')
     if hard_path:
@@ -199,6 +215,7 @@ def main(epochs):
     val_human = fixture_examples('glinter-human-validation.json', ids)
     val_extra = fixture_examples('glinter-human-extra-validation.json', ids) if (FIXTURES / 'glinter-human-extra-validation.json').exists() else None
     val_wiki = fixture_examples('glinter-large-validation.json', ids)
+    val_paq = fixture_examples('glinter-paq-validation.json', ids) if (FIXTURES / 'glinter-paq-validation.json').exists() else None
     counts = np.bincount(targets, minlength=len(vocab)).astype('float64')
     counts[0] = 0
     weights = np.maximum(counts, 1) ** .75
@@ -209,14 +226,15 @@ def main(epochs):
     neg_human = np.searchsorted(cdf, rng.random((len(val_human[1]), 31))).astype('int32')
     neg_extra = np.searchsorted(cdf, rng.random((len(val_extra[1]), 31))).astype('int32') if val_extra else None
     neg_wiki = np.searchsorted(cdf, rng.random((len(val_wiki[1]), 31))).astype('int32')
+    neg_paq = np.searchsorted(cdf, rng.random((len(val_paq[1]), 31))).astype('int32') if val_paq else None
     baseline_human = evaluate(input_weights, output_weights, *val_human, neg_human)
     baseline_extra = evaluate(input_weights, output_weights, *val_extra, neg_extra) if val_extra else None
     baseline_wiki = evaluate(input_weights, output_weights, *val_wiki, neg_wiki)
-    baseline_score = (.35 * (baseline_human['sampled32Loss'] + baseline_extra['sampled32Loss'])
-                      if baseline_extra else .7 * baseline_human['sampled32Loss']) + .3 * baseline_wiki['sampled32Loss']
+    baseline_paq = evaluate(input_weights, output_weights, *val_paq, neg_paq) if val_paq else None
+    baseline_score = validation_score(baseline_human, baseline_extra, baseline_wiki, baseline_paq)
     best_score = min(state['bestScore'] or float('inf'), baseline_score)
     best_input, best_output = input_weights.copy(), output_weights.copy()
-    print('baseline', baseline_human, baseline_extra, baseline_wiki, 'score', baseline_score, flush=True)
+    print('baseline', baseline_human, baseline_extra, baseline_wiki, baseline_paq, 'score', baseline_score, flush=True)
     for epoch in range(epochs):
         order = rng.permutation(len(targets))
         for offset in range(0, len(order), 512):
@@ -239,13 +257,15 @@ def main(epochs):
         human = evaluate(input_weights, output_weights, *val_human, neg_human)
         extra = evaluate(input_weights, output_weights, *val_extra, neg_extra) if val_extra else None
         wiki = evaluate(input_weights, output_weights, *val_wiki, neg_wiki)
-        score = (.35 * (human['sampled32Loss'] + extra['sampled32Loss'])
-                 if extra else .7 * human['sampled32Loss']) + .3 * wiki['sampled32Loss']
-        accepted = score < best_score and wiki['sampled32Loss'] < baseline_wiki['sampled32Loss'] * 1.05
+        paq = evaluate(input_weights, output_weights, *val_paq, neg_paq) if val_paq else None
+        score = validation_score(human, extra, wiki, paq)
+        accepted = (score < best_score and wiki['sampled32Loss'] < baseline_wiki['sampled32Loss'] * 1.05
+                    and human['sampled32Loss'] < baseline_human['sampled32Loss'] * 1.05)
         state['history'].append({'run': state['trainingRuns'] + 1, 'epoch': epoch+1,
-                                 'human': human, 'humanExtra': extra, 'wiki': wiki,
+                                 'human': human, 'humanExtra': extra, 'wiki': wiki, 'paq': paq,
+                                 'phase': state.get('phase', 'human-extra-v1'),
                                  'vocabularySize': len(vocab), 'score': score, 'accepted': accepted})
-        print('epoch', epoch+1, human, wiki, 'score', score, 'accepted', accepted, flush=True)
+        print('epoch', epoch+1, human, wiki, paq, 'score', score, 'accepted', accepted, flush=True)
         if accepted:
             best_score = score
             best_input, best_output = input_weights.copy(), output_weights.copy()
@@ -256,6 +276,7 @@ def main(epochs):
                   'trainingExamples': len(targets), 'humanTrainingQueriesRead': human_queries,
                   'humanTrainingTokensRead': human_tokens, 'wikiTrainingQueriesRead': wiki_count,
                   'wikiTrainingTokensRead': wiki_tokens,
+                  'paqTrainingQueriesRead': paq_count, 'paqTrainingTokensRead': paq_tokens,
                   'hardTrainingExamples': hard_count,
                   'lastRunSeconds': round(time.monotonic() - start, 1)})
     CHECKPOINT.parent.mkdir(parents=True, exist_ok=True)
@@ -270,15 +291,17 @@ def main(epochs):
     if 'test' in metadata:
         metadata['preFineTuningTest'] = metadata.pop('test')
     best_entry = min((entry for entry in state['history'] if entry['accepted'] and
+                      entry.get('phase', 'human-extra-v1') == state.get('phase', 'human-extra-v1') and
                       entry.get('vocabularySize', 40000) == len(vocab)),
                      key=lambda entry: entry['score'], default=None)
-    metadata.update({'architecture': 'learned 96-dimensional context and target embeddings; negative-sampling next-word ranking; continued on human search queries',
+    metadata.update({'architecture': 'learned 96-dimensional context and target embeddings; negative-sampling next-word ranking; continued on human searches, older queries, and PAQ questions',
                      'trainableParameters': state['trainableParameters'], 'vocabularySize': len(vocab),
                      'fineTuningRuns': state['trainingRuns'], 'fineTuningExamples': len(targets),
-                     'fineTuningTokensRead': human_tokens + wiki_tokens,
+                     'fineTuningTokensRead': human_tokens + wiki_tokens + paq_tokens,
                      'validationHuman': best_entry['human'] if best_entry else baseline_human,
                      'validationHumanExtra': best_entry['humanExtra'] if best_entry else baseline_extra,
                      'validationWiki': best_entry['wiki'] if best_entry else baseline_wiki,
+                     'validationPaq': best_entry['paq'] if best_entry else baseline_paq,
                      'checkpoint': str(CHECKPOINT.relative_to(ROOT)),
                      'bytes': (MODELS / 'glinter-neural-words.bin.gz').stat().st_size})
     metadata_path.write_text(json.dumps(metadata, indent=2) + '\n')

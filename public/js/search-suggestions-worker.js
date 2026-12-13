@@ -1,4 +1,4 @@
-let model, ngrams, wordModel, bridge, spellingIndex, queries, topicSet, topicPopularity, firstWords, largeIndex, humanIndex, extraIndex, neuralWords, loading, enrichmentLoading, enrichmentReady = false, latestId;
+let model, ngrams, wordModel, bridge, spellingIndex, queries, topicSet, topicPopularity, firstWords, largeIndex, humanIndex, extraIndex, paqIndex, neuralWords, loading, enrichmentLoading, enrichmentReady = false, latestId;
 const cache = new Map();
 const largePartitions = new Map();
 const largePartitionLoads = new Map();
@@ -6,9 +6,12 @@ const humanPartitions = new Map();
 const humanPartitionLoads = new Map();
 const extraPartitions = new Map();
 const extraPartitionLoads = new Map();
+const paqPartitions = new Map();
+const paqPartitionLoads = new Map();
 let largePartitionRows = 0;
 let humanPartitionRows = 0;
 let extraPartitionRows = 0;
+let paqPartitionRows = 0;
 const alphabet = ' abcdefghijklmnopqrstuvwxyz0123456789-?';
 function decodeNgrams(buffer) {
   const view = new DataView(buffer), bytes = new Uint8Array(buffer);
@@ -117,8 +120,9 @@ async function load() {
     }),
     fetch('/models/glinter-large-index.json').then(r => { if (!r.ok) throw Error('large index unavailable'); return r.json(); }),
     fetch('/models/glinter-human-index.json').then(r => { if (!r.ok) throw Error('human index unavailable'); return r.json(); }),
-    fetch('/models/glinter-human-extra-index.json').then(r => { if (!r.ok) throw Error('extra human index unavailable'); return r.json(); })
-  ]).then(async ([corpusResult, topicsResult, simpleResult, popularityResult, ngramResult, wordsResult, largeResult, humanResult, extraResult]) => {
+    fetch('/models/glinter-human-extra-index.json').then(r => { if (!r.ok) throw Error('extra human index unavailable'); return r.json(); }),
+    fetch('/models/glinter-paq-index.json').then(r => { if (!r.ok) throw Error('question index unavailable'); return r.json(); })
+  ]).then(async ([corpusResult, topicsResult, simpleResult, popularityResult, ngramResult, wordsResult, largeResult, humanResult, extraResult, paqResult]) => {
     if (corpusResult.status !== 'fulfilled') throw Error('corpus unavailable');
     const topics = topicsResult.status === 'fulfilled' ? topicsResult.value : [];
     const simpleTopics = simpleResult.status === 'fulfilled' ? simpleResult.value : [];
@@ -141,6 +145,7 @@ async function load() {
     largeIndex = largeResult.status === 'fulfilled' && largeResult.value?.schemaVersion === 1 ? largeResult.value : null;
     humanIndex = humanResult.status === 'fulfilled' && humanResult.value?.schemaVersion === 1 ? humanResult.value : null;
     extraIndex = extraResult.status === 'fulfilled' && extraResult.value?.schemaVersion === 1 ? extraResult.value : null;
+    paqIndex = paqResult.status === 'fulfilled' && paqResult.value?.schemaVersion === 1 ? paqResult.value : null;
     queries = mergeSorted([corpusResult.value, topics, simpleTopics]);
     topicSet = new Set(topics.concat(simpleTopics));
     topicPopularity = popularityResult.status === 'fulfilled' ? popularityResult.value : {};
@@ -296,6 +301,34 @@ async function fetchLargePartition(prefix) {
   largePartitionLoads.set(prefix, pending);
   try { return await pending; }
   finally { largePartitionLoads.delete(prefix); }
+}
+async function fetchPaqPartition(prefix) {
+  if (!prefix) return [];
+  if (paqPartitions.has(prefix)) {
+    const cached = paqPartitions.get(prefix);
+    paqPartitions.delete(prefix);
+    paqPartitions.set(prefix, cached);
+    return cached;
+  }
+  if (paqPartitionLoads.has(prefix)) return paqPartitionLoads.get(prefix);
+  const pending = (async () => {
+    const [offset, length] = paqIndex.ranges[prefix];
+    const response = await fetch(paqIndex.file, { headers:{ Range:`bytes=${offset}-${offset + length - 1}` } });
+    if (response.status !== 206 || !response.body || typeof DecompressionStream === 'undefined') return [];
+    const rows = (await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text()).trimEnd().split('\n');
+    paqPartitions.set(prefix, rows);
+    paqPartitionRows += rows.length;
+    while (paqPartitions.size > 8 || paqPartitionRows > 30000) {
+      const oldest = paqPartitions.keys().next().value;
+      if (oldest === prefix && paqPartitions.size === 1) break;
+      paqPartitionRows -= paqPartitions.get(oldest).length;
+      paqPartitions.delete(oldest);
+    }
+    return rows;
+  })();
+  paqPartitionLoads.set(prefix, pending);
+  try { return await pending; }
+  finally { paqPartitionLoads.delete(prefix); }
 }
 function nextCharacter(prefix) {
   const m = model, alphabet = m.alphabet;
@@ -563,7 +596,7 @@ function neuralCompletions(key) {
   const ranked = [];
   for (const [word, count] of candidates) {
     if (count < 3 || (partial && !word.startsWith(partial)) ||
-        (curated.size && (curated.get(word) || 0) < 2) ||
+        (curated.size && (curated.get(word) || 0) < 2 && count < 12) ||
         !/^[a-z]{3,}$/.test(word) || word === last ||
         /^(the|and|for|from|with|into|that|this|are|was|were|has|had|not|can|but|you|your)$/.test(word)) continue;
     const learned = neuralWordScore(context, word);
@@ -573,7 +606,7 @@ function neuralCompletions(key) {
   ranked.sort((a, b) => b[1] - a[1]);
   return ranked.slice(0, 3).map(([word]) => partial ? `${key.slice(0, -partial.length)}${word}` : `${key} ${word}`);
 }
-function rankCandidates(key, probabilities, extra = [], human = null) {
+function rankCandidates(key, probabilities, extra = [], human = null, paq = []) {
   const candidates = [], continuations = new Map(), legacyContinuations = new Map();
   const addCandidate = (query, expanded, humanPopularity = 0) => {
     if (query === key || /\b(?:[a-z] ){3,}[a-z]\b/.test(query)) return;
@@ -589,6 +622,10 @@ function rankCandidates(key, probabilities, extra = [], human = null) {
     addCandidate(extra[i], true);
   }
   const legacyCandidates = candidates.slice();
+  for (let i = lowerBound(paq, key); i < paq.length && paq[i].startsWith(key); i++) {
+    if (/\b(?:a|an|the|and|or|because|of)$/.test(paq[i])) continue;
+    addCandidate(paq[i], true);
+  }
   if (human) for (let i = lowerBound(human.queries, key);
       i < human.queries.length && human.queries[i].startsWith(key); i++) {
     const query = human.queries[i];
@@ -596,6 +633,8 @@ function rankCandidates(key, probabilities, extra = [], human = null) {
   }
   const question = /^(how|what|when|where|who|why|which)\s/.test(key);
   const lastToken = key.split(' ').at(-1);
+  const preferWordBoundary = question && (wordModel?.vocabulary[lastToken] || 0) > 100 &&
+    candidates.filter(candidate => /[ ?]/.test(candidate.text[key.length] || '')).length >= 2;
   const context = (wordModel?.vocabulary[lastToken] || 0) > 20 ? neuralContext(key.split(' ')) : null;
   const learnedScores = new Map();
   for (const candidate of candidates) {
@@ -617,6 +656,7 @@ function rankCandidates(key, probabilities, extra = [], human = null) {
   candidates.sort((a, b) => b.score - a.score || a.text.localeCompare(b.text));
   const selected = [], groups = new Map();
   for (const candidate of candidates) {
+    if (preferWordBoundary && !/[ ?]/.test(candidate.text[key.length] || '')) continue;
     const count = groups.get(candidate.word) || 0;
     if (count >= 2) continue;
     selected.push(candidate.text);
@@ -625,7 +665,8 @@ function rankCandidates(key, probabilities, extra = [], human = null) {
   }
   // Keep the strongest earlier-source matches discoverable when a dense
   // shopping prefix would otherwise occupy every row.
-  const retained = legacyCandidates.sort((a, b) => b.score - a.score || a.text.localeCompare(b.text))
+  const retained = legacyCandidates.filter(candidate => !preferWordBoundary ||
+    /[ ?]/.test(candidate.text[key.length] || '')).sort((a, b) => b.score - a.score || a.text.localeCompare(b.text))
     .slice(0, 2).map(candidate => candidate.text).filter(text => !selected.includes(text));
   if (retained.length) selected.splice(Math.max(0, 5 - retained.length), retained.length, ...retained);
   if (retained[0] && retained[0].length - key.length <= 12) {
@@ -634,8 +675,8 @@ function rankCandidates(key, probabilities, extra = [], human = null) {
   }
   return selected;
 }
-function suggest(input, key, probabilities, expanded = [], human = null) {
-    const retrieved = rankCandidates(key, probabilities, expanded, human);
+function suggest(input, key, probabilities, expanded = [], human = null, paq = []) {
+    const retrieved = rankCandidates(key, probabilities, expanded, human, paq);
     const corrected = correctedQueries(input);
     const generated = generatedSuggestions(corrected[0] || key);
     const completedWords = wordCompletions(key);
@@ -677,7 +718,15 @@ function suggest(input, key, probabilities, expanded = [], human = null) {
       if (prefixCompletion && key.startsWith('how to ')) {
         add(corrected[0]);
         for (const match of retrieved.slice(0, 1)) add(match);
-      } else for (const match of retrieved) add(match);
+      } else {
+        if (/^(?:why|what|where|how|which) (?:is|are|was|were)\b/.test(key) &&
+            retrieved.length >= 3 && (wordModel?.vocabulary[lastWord] || 0) > 3 &&
+            neuralGenerated[0]) {
+          add(retrieved[0]);
+          add(neuralGenerated[0]);
+        }
+        for (const match of retrieved) add(match);
+      }
       if (retrieved.length < 3 || (prefixCompletion && key.startsWith('how to '))) {
         for (const match of generated) add(match);
       }
@@ -777,28 +826,33 @@ self.onmessage = async ({ data }) => {
     const prefix = partitionKey(key, largeIndex);
     const humanPrefix = partitionKey(key, humanIndex);
     const extraPrefix = partitionKey(key, extraIndex);
+    const paqPrefix = /^(?:who|what|when|where|why|how|which|can|could|does|do|did|is|are|was|were|should|would|will)\s/.test(key)
+      ? partitionKey(key, paqIndex) : null;
     let expanded = prefix ? largePartitions.get(prefix) : null;
     const humanCached = humanPrefix ? humanPartitions.get(humanPrefix) : null;
     const extraCached = extraPrefix ? extraPartitions.get(extraPrefix) : null;
+    const paqCached = paqPrefix ? paqPartitions.get(paqPrefix) : null;
     let human = mergeHuman(humanCached || humanHead(key), extraCached);
     if ((prefix && !expanded) || (humanPrefix && !humanCached) ||
-        (extraPrefix && !extraCached) || !enrichmentReady) {
-      const preliminary = suggest(input, key, probabilities, [], human);
+        (extraPrefix && !extraCached) || (paqPrefix && !paqCached) || !enrichmentReady) {
+      const preliminary = suggest(input, key, probabilities, [], human, paqCached || []);
       self.postMessage({ id, suggestions:preliminary, partial:true, elapsed:performance.now() - start });
     }
-    const [largeResult, humanResult, extraResult] = await Promise.allSettled([
+    const [largeResult, humanResult, extraResult, paqResult] = await Promise.allSettled([
       prefix && !expanded ? fetchLargePartition(prefix) : Promise.resolve(expanded || []),
       humanPrefix && !humanCached ? fetchHumanPartition(humanPrefix) : Promise.resolve(humanCached),
-      extraPrefix && !extraCached ? fetchExtraPartition(extraPrefix) : Promise.resolve(extraCached)
+      extraPrefix && !extraCached ? fetchExtraPartition(extraPrefix) : Promise.resolve(extraCached),
+      paqPrefix && !paqCached ? fetchPaqPartition(paqPrefix) : Promise.resolve(paqCached || [])
     ]);
     expanded = largeResult.status === 'fulfilled' ? largeResult.value : [];
     human = mergeHuman(humanResult.status === 'fulfilled' ? humanResult.value : humanCached,
       extraResult.status === 'fulfilled' ? extraResult.value : extraCached);
+    const paq = paqResult.status === 'fulfilled' ? paqResult.value : paqCached || [];
     if (!enrichmentReady) await enrichmentLoading;
     if (latestId !== id) return;
-    let suggestions = suggest(input, key, probabilities, expanded || [], human);
+    let suggestions = suggest(input, key, probabilities, expanded || [], human, paq);
     let tails = {};
-    const fullPrefix = rankCandidates(key, probabilities, expanded || [], human)
+    const fullPrefix = rankCandidates(key, probabilities, expanded || [], human, paq)
       .filter(text => text.startsWith(key));
     if (fullPrefix.length < 2) {
       const related = await contextualTails(key);

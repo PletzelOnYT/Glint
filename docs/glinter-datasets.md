@@ -6,6 +6,8 @@ The primary new source is [AmazonQAC](https://huggingface.co/datasets/amazon/Ama
 
 The shards yielded **4,257,012 distinct training phrases** and **42,988 frozen validation phrases** after popularity, privacy, normalization, cross-source deduplication, and test exclusions. The second shard adds 2,227,535 training phrases from a lower popularity threshold; the first index and its validation set remain frozen. A separate [Hotchpotch Wikipedia-derived synthetic query set](https://huggingface.co/datasets/hotchpotch/wikipedia-english-ir-simulated-search-queries) contributes 1,313,074 runtime phrases under CC BY-SA 4.0/GFDL where applicable. Its source hashes and disjoint validation/test splits are in [synthetic source metadata](../public/models/glinter-large-source.json). Older Natural Questions, SQuAD, and Wikimedia sources remain attributed in the [model documentation](search-suggestions-model.md). No user's local history or typed text is training data.
 
+The [PAQ-L1 question-answer corpus](https://github.com/facebookresearch/PAQ#paq-qa-pairs) supplements the shopping searches with broad questions generated from Wikipedia passages and filtered by PAQ's answer-consistency model. Credit goes to [Patrick Lewis and coauthors](https://github.com/facebookresearch/PAQ#citing). Its bundled data license is [**CC BY-SA 3.0 Unported**](https://creativecommons.org/licenses/by-sa/3.0/), which also applies to Glinter's derived PAQ question index; the Glinter preparation script is original project code, not copied PAQ code. From 14,143,704 source rows, Glinter retained **2,495,258 distinct question phrases** after format screening, stable hash sampling, and overlap removal. The derived question index changes the source by retaining only question text, normalizing, sampling, deduplicating, and prefix-partitioning it. Another **19,346 validation** and **19,835 independent test** questions are frozen separately and excluded from the PAQ runtime index and training. The source SHA-256, selection rules, attribution, and file sizes are in [PAQ metadata](../public/models/glinter-paq-source.json). PAQ questions are **synthetically generated**, not human search logs, and some contain awkward wording or false premises; they supplement rather than replace human searches.
+
 MS MARCO Web Search and ORCAS were reviewed but not incorporated because the published data terms are limited to non-commercial research. AmazonQAC provides real typing patterns, but it does not make Glinter current on news, medicine, programming, or other non-shopping topics. Wikipedia data supplements topic coverage rather than serving as the new primary source.
 
 ## Reproduce the artifacts
@@ -17,14 +19,17 @@ python3 -m pip install -r scripts/requirements-glinter.txt
 python3 scripts/download-glinter-human.py /tmp/glinter-human
 python3 scripts/prepare-glinter-human.py /tmp/glinter-human/train.parquet /tmp/glinter-human/test.parquet
 python3 scripts/prepare-glinter-human-extra.py /tmp/glinter-human/train-2.parquet /tmp/glinter-human/test.parquet
+curl -L --fail https://dl.fbaipublicfiles.com/paq/v1/PAQ_L1.tar.gz -o /tmp/PAQ_L1.tar.gz
+python3 scripts/prepare-glinter-paq.py /tmp/PAQ_L1.tar.gz
 OPENBLAS_NUM_THREADS=2 python3 scripts/finetune-glinter-neural-words.py 2
 python3 scripts/train-glinter-bridge.py
 node scripts/benchmark-glinter-large.mjs --human
 node scripts/benchmark-glinter-large.mjs --human-extra
+node scripts/benchmark-glinter-large.mjs --paq
 node scripts/benchmark-glinter-large.mjs
 ```
 
-The preparation script pins source revision and checks frozen validation fixtures. It writes a range-addressable, per-prefix gzip index rather than shipping raw session data. The neural script resumes the best float checkpoint, trains with both human and older queries, evaluates the same two frozen validation splits after each epoch, and retains only an improved candidate. Its state file records runs, epochs, trainable parameters, token counts, accepted/rejected epochs, and validation metrics. The deployed weights are quantized int8. Train the continuation graph **after** fine-tuning because graph entries are limited to the current neural vocabulary.
+The preparation scripts pin source hashes and check frozen validation fixtures. They write range-addressable, per-prefix gzip indexes rather than shipping raw sessions or the PAQ archive. The neural script resumes the best float checkpoint, trains with human searches, older queries, and PAQ questions, evaluates frozen validation splits after each epoch, and retains only an improved candidate that stays within the old-domain loss guardrails. Its state file records runs, epochs, trainable parameters, token counts, accepted/rejected epochs, and validation metrics. The deployed weights are quantized int8. Train the continuation graph **after** fine-tuning because graph entries are limited to the current neural vocabulary.
 
 For targeted development failures, use **training-index queries only**:
 
@@ -48,6 +53,6 @@ The streaming evaluator stores aggregate counts and a bounded latency sample, so
 
 ## Runtime storage
 
-Both query indexes map adaptive prefixes to `[byte offset, byte length, row count]` in concatenated gzip streams. The worker fetches only the needed HTTP byte ranges and retains at most eight partitions or 30,000 rows from each source. Human phrases include a source popularity score; session IDs and timestamps are discarded. Neural scoring runs locally in a Web Worker. Neither inference nor the training pipeline sends user keystrokes or browsing history to an external service.
+The large query indexes map adaptive prefixes to `[byte offset, byte length, row count]` in concatenated gzip streams. The worker fetches only the needed HTTP byte ranges and retains at most eight partitions or 30,000 rows from each source. The PAQ index is queried only for question-shaped input. Human phrases include a source popularity score; session IDs and timestamps are discarded. Neural scoring runs locally in a Web Worker. Neither inference nor the training pipeline sends user keystrokes or browsing history to an external service.
 
 To refresh public data later, review permissions and privacy again, pin new source revisions, make **new** validation and test fixtures, and compare against the old frozen sets before publishing. Do not overwrite old held-out fixtures or use a test result to choose a checkpoint.

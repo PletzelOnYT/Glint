@@ -1,7 +1,7 @@
 {
-  "trainingRuns": 9,
-  "trainedEpochs": 11,
-  "bestScore": 2.2175235928422086,
+  "trainingRuns": 12,
+  "trainedEpochs": 14,
+  "bestScore": 2.045595750681871,
   "history": [
     {
       "run": 1,
@@ -202,17 +202,97 @@
       "vocabularySize": 50000,
       "score": 2.2175235928422086,
       "accepted": true
+    },
+    {
+      "run": 10,
+      "epoch": 1,
+      "human": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.4549166666666667,
+        "sampled32Loss": 2.132774435093386
+      },
+      "humanExtra": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.41458333333333336,
+        "sampled32Loss": 2.2798759384716885
+      },
+      "wiki": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.436,
+        "sampled32Loss": 2.152712697812315
+      },
+      "vocabularySize": 50000,
+      "score": 2.1902414400914707,
+      "accepted": true
+    },
+    {
+      "run": 11,
+      "epoch": 1,
+      "human": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.48191666666666666,
+        "sampled32Loss": 2.0358604277262007
+      },
+      "humanExtra": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.44075,
+        "sampled32Loss": 2.1741686616506573
+      },
+      "wiki": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.4068333333333333,
+        "sampled32Loss": 2.240401794922193
+      },
+      "paq": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.5103333333333333,
+        "sampled32Loss": 1.8646967889186326
+      },
+      "phase": "paq-v1",
+      "vocabularySize": 50000,
+      "score": 2.0787819183044207,
+      "accepted": true
+    },
+    {
+      "run": 12,
+      "epoch": 1,
+      "human": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.49433333333333335,
+        "sampled32Loss": 1.9894097398089465
+      },
+      "humanExtra": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.453,
+        "sampled32Loss": 2.1321258331099426
+      },
+      "wiki": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.40891666666666665,
+        "sampled32Loss": 2.2238618681442754
+      },
+      "paq": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.5194166666666666,
+        "sampled32Loss": 1.8369855616643194
+      },
+      "phase": "paq-v1",
+      "vocabularySize": 50000,
+      "score": 2.045595750681871,
+      "accepted": true
     }
   ],
   "vocabularySize": 50000,
   "trainableParameters": 9600000,
-  "trainingExamples": 1550000,
+  "trainingExamples": 1850000,
   "humanTrainingQueriesRead": 4257012,
   "humanTrainingTokensRead": 15603667,
   "wikiTrainingQueriesRead": 1804694,
   "wikiTrainingTokensRead": 12900577,
-  "lastRunSeconds": 136.0,
+  "lastRunSeconds": 170.1,
   "hardTrainingExamples": 0,
-  "phaseEpochs": 4,
-  "phase": "human-extra-v1"
+  "phaseEpochs": 2,
+  "phase": "paq-v1",
+  "paqTrainingQueriesRead": 2495258,
+  "paqTrainingTokensRead": 22981111
 }
