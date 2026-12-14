@@ -2,6 +2,25 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "releaseDate": "2026-12-14",
+      "added": [
+        "Added a source-attributed, corpus-counted prefix index covering 14,939 first- and second-word contexts, with a 1,000-context core for early suggestions and a repeatable training script."
+      ],
+      "improvements": [
+        "Improved short completed-word autocomplete on 5,000 frozen PAQ validation questions: nonempty coverage 38.52% to 99.88% and top-five intended next-word recovery 20.54% to 67.00%; these are recovery proxies, not human usefulness ratings.",
+        "Fine-tuned the existing 9,600,000-parameter local neural next-word ranker for two accepted epochs, reducing weighted frozen validation loss from 2.046 to 2.008 without increasing model size substantially.",
+        "Stream early prefix results, load the small core first, preserve typed trailing spaces, and keep unchanged suggestion rows stable during asynchronous updates.",
+        "Let Right Arrow accept a keyboard-selected address-bar or New Tab suggestion as editable text without navigating; Escape then retains the accepted text."
+      ],
+      "bugFixes": [
+        "Stop suppressing ordinary question stems such as 'how ' and 'what ' before the suggestion engine runs.",
+        "Prevent automatic suggestion selection from overwriting typed input while predictions arrive."
+      ],
+      "version": "2.10.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
       "releaseDate": "2026-12-13",
       "added": [
         "Added 2,495,258 filtered PAQ-L1 generated questions in a separate lazy-loaded index, bringing Glinter to 8,328,602 distinct runtime phrases with source attribution and frozen validation and test splits.",

@@ -13,7 +13,8 @@ const files = Object.fromEntries(['glinter-ngrams.bin.gz','glinter-words.json.gz
   'glinter-human-extra.bin','glinter-paq.bin']
   .map(name=>[name,read(`public/models/${name}`)]));
 const indexes = Object.fromEntries(['glinter-large-index.json','glinter-human-index.json',
-  'glinter-human-extra-index.json','glinter-paq-index.json']
+  'glinter-human-extra-index.json','glinter-paq-index.json','glinter-prefix-heads.json',
+  'glinter-prefix-heads-core.json']
   .map(name=>[name,JSON.parse(read(`public/models/${name}`))]));
 let latest;
 const sandbox=vm.createContext({

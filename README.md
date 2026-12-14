@@ -6,7 +6,7 @@
 
 <!-- glint-release:start -->
 <p align="center">
-  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.9.0-blue" alt="Version 2.9.0"></a>
+  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.10.0-blue" alt="Version 2.10.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License AGPL-3.0"></a>
   <a href="public/version.json"><img src="https://img.shields.io/badge/status-Development-orange" alt="Development status"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Node.js-%3E%3D22.12.0-339933" alt="Node.js 22.12.0 or newer"></a>
@@ -19,7 +19,7 @@
   <a href="public/version.json">Version metadata</a>
 </p>
 
-Glint runs inside your existing browser and uses a Node.js server. The current version is **2.9.0**, on the **Development** channel, with build identifier **`2.9.0-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
+Glint runs inside your existing browser and uses a Node.js server. The current version is **2.10.0**, on the **Development** channel, with build identifier **`2.10.0-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
 
 <!-- glint-release:end -->
 
@@ -32,7 +32,7 @@ Glint runs inside your existing browser and uses a Node.js server. The current v
 - **About and technical information:** view the installed version, release channel, build identifier and date, host browser, runtime, and engine details. When live server metadata is unavailable, generated build information is labeled as such.
 - **Open-source information:** view project attribution, dependency versions, license links, and bundled license texts.
 - **Release notes and update checks:** read the local structured changelog and manually check GitHub Releases. The checker distinguishes the installed build from published releases; it does not install updates automatically.
-- **Local search suggestions:** saved searches, decoded search history, visited pages, internal pages, and Glinter's local completion and spelling models. Glinter indexes about 8.33 million distinct phrases, including filtered human searches and generated questions across many subjects, and uses a trained next-word ranker to form some new completions. Contextual tail suggestions shorten related searches with an ellipsis while keeping their full search text for selection. Suggestions leave typed text untouched until selected with the keyboard or clicked; the dropdown updates rows in place and has separate privacy controls. [Model details](docs/search-suggestions-model.md) · [Dataset and training pipeline](docs/glinter-datasets.md).
+- **Local search suggestions:** saved searches, decoded search history, visited pages, internal pages, and Glinter's local completion and spelling models. Glinter indexes about 8.33 million distinct phrases, including filtered human searches and generated questions across many subjects, and uses a trained next-word ranker to form some new completions. A compact prefix table supplies common next-word suggestions while larger models load. Contextual tail suggestions shorten related searches with an ellipsis while keeping their full search text for selection. Suggestions leave typed text untouched until selected with the keyboard or clicked; Right Arrow accepts a selected result for further editing. The dropdown updates rows in place and has separate privacy controls. [Model details](docs/search-suggestions-model.md) · [Dataset and training pipeline](docs/glinter-datasets.md).
 - **Proxy engine:** Scramjet with Epoxy transport and a Wisp endpoint served by the application.
 
 Glint is under active development. Disabled settings categories and the Settings search field are placeholders, not implemented features. Settings and tabs are stored locally; there is no account synchronization.
@@ -143,3 +143,5 @@ Glint is developed and maintained by **Pletzel**. The original Glint project is 
 The project declares **AGPL-3.0** in [package.json](package.json), and [LICENSE](LICENSE) contains the complete GNU Affero General Public License v3.0 text. The legacy license declaration in `public/version.json` differs; the Open-source licenses page reports that discrepancy. Existing license text and attribution notices are preserved.
 
 Dependency licenses and their bundled notices are available at `glint://settings/help/licenses`. The settings stylesheet also retains its Chromium visual-reference attribution and BSD-style license notice.
+
+Glinter's distributed query data has its own source licenses and attribution, including AmazonQAC under CDLA Permissive 2.0 and PAQ under CC BY-SA 3.0. The derived prefix table is shared under CC BY-SA 4.0. See the [dataset documentation](docs/glinter-datasets.md) and [prefix-table source metadata](public/models/glinter-prefix-heads-source.json).

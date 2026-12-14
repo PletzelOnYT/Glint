@@ -24,6 +24,8 @@ const humanBinary = read('public/models/glinter-human.bin');
 const extraIndex = parse('public/models/glinter-human-extra-index.json');
 const extraBinary = read('public/models/glinter-human-extra.bin');
 const paqIndex = parse('public/models/glinter-paq-index.json');
+const prefixHeads = parse('public/models/glinter-prefix-heads.json');
+const prefixCore = parse('public/models/glinter-prefix-heads-core.json');
 const paqBinary = read('public/models/glinter-paq.bin');
 const excluded = new Set(parse('tests/fixtures/glinter-exclusions.json').queryHashes);
 const heldOut = [...new Set(['queries', 'topics', 'simulated'].flatMap(name => corpus.get(name)))]
@@ -84,6 +86,8 @@ const sandbox = vm.createContext({
     if (url.endsWith('glinter-human-index.json')) return {ok:true,json:async()=>humanIndex};
     if (url.endsWith('glinter-human-extra-index.json')) return {ok:true,json:async()=>extraIndex};
     if (url.endsWith('glinter-paq-index.json')) return {ok:true,json:async()=>paqIndex};
+    if (url.endsWith('glinter-prefix-heads.json')) return {ok:true,json:async()=>prefixHeads};
+    if (url.endsWith('glinter-prefix-heads-core.json')) return {ok:true,json:async()=>prefixCore};
     if (url.endsWith('glinter-large.bin') || url.endsWith('glinter-human.bin') ||
         url.endsWith('glinter-human-extra.bin') || url.endsWith('glinter-paq.bin')) {
       const [,a,b]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);

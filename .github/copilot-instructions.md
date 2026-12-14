@@ -66,6 +66,10 @@ The PAQ-L1 question index is a distinct CC BY-SA 3.0 synthetic source with a
 pinned archive hash and separate frozen validation/test buckets. Do not count
 it as human search logs or train on its held-out questions. Preserve its
 attribution and change notice when updating derived data.
+The cold-start `glinter-prefix-heads.json` table is counted from existing
+licensed phrase indexes by `scripts/train-glinter-prefix-heads.py`; it has zero
+neural parameters. Keep completed-word boundaries, including trailing spaces,
+intact when requesting predictions, while preserving the user's exact input.
 Compare against the frozen validation setup after each training epoch, retain
 the best checkpoint, and run the official test only for final reporting.
 Report actual accuracy, loss, query coverage, exact-query recovery, warm latency,

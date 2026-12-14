@@ -1,4 +1,4 @@
-let model, ngrams, wordModel, bridge, spellingIndex, queries, topicSet, topicPopularity, firstWords, largeIndex, humanIndex, extraIndex, paqIndex, neuralWords, loading, enrichmentLoading, enrichmentReady = false, latestId;
+let model, ngrams, wordModel, bridge, spellingIndex, queries, topicSet, topicPopularity, firstWords, largeIndex, humanIndex, extraIndex, paqIndex, neuralWords, prefixCore, prefixCoreLoading, prefixHeads, prefixHeadsLoading, loading, enrichmentLoading, enrichmentReady = false, latestId;
 const cache = new Map();
 const largePartitions = new Map();
 const largePartitionLoads = new Map();
@@ -13,6 +13,21 @@ let humanPartitionRows = 0;
 let extraPartitionRows = 0;
 let paqPartitionRows = 0;
 const alphabet = ' abcdefghijklmnopqrstuvwxyz0123456789-?';
+function loadPrefixCore() {
+  if (!prefixCoreLoading) prefixCoreLoading = fetch('/models/glinter-prefix-heads-core.json')
+    .then(response => response.ok ? response.json() : {})
+    .then(data => { prefixCore = data && typeof data === 'object' ? data : {}; })
+    .catch(() => { prefixCore = {}; });
+  return prefixCoreLoading;
+}
+function loadPrefixHeads() {
+  if (!prefixHeadsLoading) prefixHeadsLoading = fetch('/models/glinter-prefix-heads.json')
+    .then(response => response.ok ? response.json() : {})
+    .then(data => { prefixHeads = data && typeof data === 'object' ? data : {}; })
+    .catch(() => { prefixHeads = {}; });
+  return prefixHeadsLoading;
+}
+function headCandidates(key) { return prefixCore?.[key] || prefixHeads?.[key] || []; }
 function decodeNgrams(buffer) {
   const view = new DataView(buffer), bytes = new Uint8Array(buffer);
   if (String.fromCharCode(...bytes.subarray(0, 5)) !== 'GLNG1') throw Error('invalid Glinter model');
@@ -577,10 +592,11 @@ function neuralWordScore(context, word) {
   return score * neuralWords.inputScale * neuralWords.outputScale;
 }
 function neuralCompletions(key) {
-  if (!neuralWords || !bridge || !/^[a-z ]+$/.test(key) || key.length < 7 || /\s$/.test(key)) return [];
-  const words = key.split(' '), typed = words.at(-1);
+  if (!neuralWords || !bridge || !/^[a-z ]+$/.test(key) || key.length < 3) return [];
+  const trailingSpace = key.endsWith(' ');
+  const words = key.trimEnd().split(' '), typed = trailingSpace ? '' : words.at(-1);
   const partial = typed.length <= 2 || (!neuralWords.ids.has(typed) && typed.length <= 4) ? typed : '';
-  const contextWords = partial ? words.slice(0, -1) : words;
+  const contextWords = trailingSpace ? words : partial ? words.slice(0, -1) : words;
   const last = contextWords.at(-1);
   if (!last || !(neuralWords.ids.has(last) || wordModel?.vocabulary[last])) return [];
   const context = neuralContext(contextWords);
@@ -604,7 +620,8 @@ function neuralCompletions(key) {
       learned + Math.log1p(count) * .2 + Math.log1p(curated.get(word) || 0) * 2.5, count]);
   }
   ranked.sort((a, b) => b[1] - a[1]);
-  return ranked.slice(0, 3).map(([word]) => partial ? `${key.slice(0, -partial.length)}${word}` : `${key} ${word}`);
+  return ranked.slice(0, 3).map(([word]) => trailingSpace ? `${key}${word}` :
+    partial ? `${key.slice(0, -partial.length)}${word}` : `${key} ${word}`);
 }
 function rankCandidates(key, probabilities, extra = [], human = null, paq = []) {
   const candidates = [], continuations = new Map(), legacyContinuations = new Map();
@@ -682,7 +699,9 @@ function suggest(input, key, probabilities, expanded = [], human = null, paq = [
     const completedWords = wordCompletions(key);
     const neuralGenerated = neuralCompletions(key);
     const suggestions = [];
-    const add = text => { if (text && !suggestions.includes(text) && suggestions.length < 5) suggestions.push(text); };
+    const limit = key.endsWith(' ') && headCandidates(key).length ? 7 : 5;
+    const add = text => { if (text && !suggestions.includes(text) && suggestions.length < limit) suggestions.push(text); };
+    if (key.endsWith(' ')) for (const text of headCandidates(key)) add(text);
     const prefixCompletion = corrected[0]?.startsWith(key);
     const lastWord = key.split(' ').at(-1);
     const correctedWord = corrected[0]?.split(' ').at(-1);
@@ -707,7 +726,8 @@ function suggest(input, key, probabilities, expanded = [], human = null, paq = [
       }
       for (const match of retrieved) add(match);
     } else {
-      if (lastWord.length <= 2 && neuralGenerated.length && key.includes(' ')) add(neuralGenerated[0]);
+      if (lastWord.length <= 2 && neuralGenerated.length && key.includes(' ') &&
+          retrieved.length < 2 && !headCandidates(key).length) add(neuralGenerated[0]);
       // A complete known word is usually followed by a word boundary. A
       // prefix match that merely extends that word (sky -> skyway) should
       // not outrank a contextual continuation (sky -> sky blue).
@@ -799,22 +819,33 @@ async function contextualTails(key) {
   return [];
 }
 self.onmessage = async ({ data }) => {
+  if (data.type === 'warm-core') { await loadPrefixCore(); return; }
   if (data.type === 'warm') {
-    try { await load(); prepareSpelling(); }
+    try { loadPrefixCore(); await load(); prepareSpelling(); }
     catch { /* local suggestions remain available */ }
     return;
   }
   if (data.type === 'stop') { cache.clear(); latestId = null; return; }
   const { id, input } = data;
   latestId = id;
-  if (!input || input.length < 1 || input.length > 160 || /[:/]/.test(input) ||
-      /^(how|what|when|where|who|why|which)(\s+(is|are|to|do|does|the|a|an))*\s*$/i.test(input)) {
+  if (!input || !input.trim() || input.length > 160 || /[:/]/.test(input)) {
     return self.postMessage({ id, suggestions: [], elapsed: 0 });
   }
   const start = performance.now();
   try {
+    const earlyKey = input.toLowerCase().trimStart().replace(/\s+/g, ' ');
+    if (earlyKey.endsWith(' ')) {
+      await loadPrefixCore();
+      if (!headCandidates(earlyKey).length) await loadPrefixHeads();
+      if (latestId !== id) return;
+      const fast = headCandidates(earlyKey);
+      if (fast?.length) self.postMessage({ id, suggestions:fast.slice(0, 7), partial:true,
+        elapsed:performance.now() - start });
+    }
     await load();
-    const key = input.trim().toLowerCase();
+    // Preserve a completed word boundary: "how" and "how " need different
+    // continuations, even though the visible input must stay exactly as typed.
+    const key = input.toLowerCase().trimStart().replace(/\s+/g, ' ');
     if (key.length === 1) {
       const head = humanHead(key);
       const suggestions = (head?.queries || []).sort((a, b) =>

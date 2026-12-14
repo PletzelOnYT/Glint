@@ -21,6 +21,7 @@ python3 scripts/prepare-glinter-human.py /tmp/glinter-human/train.parquet /tmp/g
 python3 scripts/prepare-glinter-human-extra.py /tmp/glinter-human/train-2.parquet /tmp/glinter-human/test.parquet
 curl -L --fail https://dl.fbaipublicfiles.com/paq/v1/PAQ_L1.tar.gz -o /tmp/PAQ_L1.tar.gz
 python3 scripts/prepare-glinter-paq.py /tmp/PAQ_L1.tar.gz
+python3 scripts/train-glinter-prefix-heads.py
 OPENBLAS_NUM_THREADS=2 python3 scripts/finetune-glinter-neural-words.py 2
 python3 scripts/train-glinter-bridge.py
 node scripts/benchmark-glinter-large.mjs --human
@@ -29,7 +30,7 @@ node scripts/benchmark-glinter-large.mjs --paq
 node scripts/benchmark-glinter-large.mjs
 ```
 
-The preparation scripts pin source hashes and check frozen validation fixtures. They write range-addressable, per-prefix gzip indexes rather than shipping raw sessions or the PAQ archive. The neural script resumes the best float checkpoint, trains with human searches, older queries, and PAQ questions, evaluates frozen validation splits after each epoch, and retains only an improved candidate that stays within the old-domain loss guardrails. Its state file records runs, epochs, trainable parameters, token counts, accepted/rejected epochs, and validation metrics. The deployed weights are quantized int8. Train the continuation graph **after** fine-tuning because graph entries are limited to the current neural vocabulary.
+The preparation scripts pin source hashes and check frozen validation fixtures. They write range-addressable, per-prefix gzip indexes rather than shipping raw sessions or the PAQ archive. The prefix-head training script counts first and second word transitions across the existing human, PAQ, and older synthetic indexes; it retains only contexts and continuations with repeated evidence and adds one sufficiently frequent human-query candidate near the top. The 1,000 most frequent contexts are in a small core file so common prefixes do not wait for the wider table. These files contain no learned neural weights or user data. [Prefix-table attribution and source hashes](../public/models/glinter-prefix-heads-source.json) identify the four inputs and their licenses; the derived table is shared under CC BY-SA 4.0. The neural script resumes the best float checkpoint, trains with human searches, older queries, and PAQ questions, evaluates frozen validation splits after each epoch, and retains only an improved candidate that stays within the old-domain loss guardrails. Its state file records runs, epochs, trainable parameters, token counts, accepted/rejected epochs, and validation metrics. The deployed weights are quantized int8. Train the continuation graph **after** fine-tuning because graph entries are limited to the current neural vocabulary.
 
 For targeted development failures, use **training-index queries only**:
 

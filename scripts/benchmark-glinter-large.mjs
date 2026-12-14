@@ -12,6 +12,8 @@ const source = (process.env.GLINTER_WORKER ? readFileSync(process.env.GLINTER_WO
 const split = process.argv.includes('--test') ? 'test' : 'validation';
 const extraMode=process.argv.includes('--human-extra');
 const paqMode=process.argv.includes('--paq');
+const shortMode=process.argv.includes('--short-prefix');
+const limit=Number(process.argv.find(arg=>arg.startsWith('--limit='))?.split('=')[1] || 5000);
 const humanMode=process.argv.includes('--human') || extraMode;
 const fixture = JSON.parse(read(paqMode ? `tests/fixtures/glinter-paq-${split}.json` :
   extraMode ? 'tests/fixtures/glinter-human-extra-validation.json' :
@@ -30,6 +32,8 @@ const human = read('public/models/glinter-human.bin');
 const extraIndex = JSON.parse(read('public/models/glinter-human-extra-index.json'));
 const extra = read('public/models/glinter-human-extra.bin');
 const paqIndex = JSON.parse(read('public/models/glinter-paq-index.json'));
+const prefixHeads = JSON.parse(read('public/models/glinter-prefix-heads.json'));
+const prefixCore = JSON.parse(read('public/models/glinter-prefix-heads-core.json'));
 const paq = read('public/models/glinter-paq.bin');
 const messages = [];
 const sandbox = vm.createContext({
@@ -43,6 +47,8 @@ const sandbox = vm.createContext({
     if (url.endsWith('glinter-human-index.json')) return {ok:true,json:async()=>humanIndex};
     if (url.endsWith('glinter-human-extra-index.json')) return {ok:true,json:async()=>extraIndex};
     if (url.endsWith('glinter-paq-index.json')) return {ok:true,json:async()=>paqIndex};
+    if (url.endsWith('glinter-prefix-heads.json')) return {ok:true,json:async()=>prefixHeads};
+    if (url.endsWith('glinter-prefix-heads-core.json')) return {ok:true,json:async()=>prefixCore};
     if (url.endsWith('glinter-large.bin')) {
       const [,first,last]=options.headers.Range.match(/bytes=(\d+)-(\d+)/);
       return new Response(large.subarray(Number(first),Number(last)+1),{status:206});
@@ -67,6 +73,12 @@ const sandbox = vm.createContext({
 vm.runInContext(source,sandbox);
 const cases = fixture.map(row => {
   const words=row.query.split(' ');
+  if (shortMode) {
+    const digest=createHash('sha256').update(row.query).digest();
+    const count=digest[0] % 2 ? 1 : 2;
+    return {prefix:words.slice(0,count).join(' ')+' ',expectedNext:words[count],query:row.query,
+      hash:digest.toString('hex')};
+  }
   const cut=Math.max(1,Math.min(words.length-1,Math.floor(words.length*.55)));
   if (humanMode || paqMode) {
     const prefix=row.query.slice(0,Math.max(2,Math.floor(row.query.length*.55)));
@@ -76,7 +88,7 @@ const cases = fixture.map(row => {
   return {prefix:words.slice(0,cut).join(' '), expectedNext:words[cut], query:row.query,
     hash:createHash('sha256').update(row.query).digest('hex')};
 }).filter(row=>row.prefix.length>=3 && row.expectedNext?.length>=1)
-  .sort((a,b)=>a.hash.localeCompare(b.hash)).slice(0,5000);
+  .sort((a,b)=>a.hash.localeCompare(b.hash)).slice(0,limit);
 let id=0;
 const times=[];
 const counts={nonempty:0,exactTop1:0,exactTop3:0,exactTop5:0,nextTop1:0,nextTop3:0,nextTop5:0};
@@ -119,7 +131,7 @@ times.sort((a,b)=>a-b);
 const reportArg=process.argv.find(arg=>arg.startsWith('--failure-report='));
 if(reportArg) writeFileSync(reportArg.slice('--failure-report='.length),
   failures.map(row=>JSON.stringify(row)).join('\n')+'\n');
-console.log(JSON.stringify({split,humanMode,extraMode,paqMode,cases:cases.length,counts,
+console.log(JSON.stringify({split,humanMode,extraMode,paqMode,shortMode,cases:cases.length,counts,
   failureCounts,
   correctCharacterTop1:+(100*correctCharacterTop1/cases.length).toFixed(2),
   correctCharacterTop5:+(100*correctCharacterTop5/cases.length).toFixed(2),

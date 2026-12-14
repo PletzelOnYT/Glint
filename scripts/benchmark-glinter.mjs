@@ -20,6 +20,8 @@ const humanFile = read('public/models/glinter-human.bin');
 const extraIndex = JSON.parse(read('public/models/glinter-human-extra-index.json'));
 const extraFile = read('public/models/glinter-human-extra.bin');
 const paqIndex = JSON.parse(read('public/models/glinter-paq-index.json'));
+const prefixHeads = JSON.parse(read('public/models/glinter-prefix-heads.json'));
+const prefixCore = JSON.parse(read('public/models/glinter-prefix-heads-core.json'));
 const paqFile = read('public/models/glinter-paq.bin');
 const fixture = JSON.parse(read(`tests/fixtures/glinter-quality-${process.argv.includes('--test') ? 'test' : 'validation'}.json`));
 
@@ -36,6 +38,8 @@ async function predictor(withNgrams) {
       if (url.endsWith('glinter-human-index.json')) return { ok:true, json:async () => humanIndex };
       if (url.endsWith('glinter-human-extra-index.json')) return { ok:true, json:async () => extraIndex };
       if (url.endsWith('glinter-paq-index.json')) return { ok:true, json:async () => paqIndex };
+      if (url.endsWith('glinter-prefix-heads.json')) return { ok:true, json:async () => prefixHeads };
+      if (url.endsWith('glinter-prefix-heads-core.json')) return { ok:true, json:async () => prefixCore };
       if (url.endsWith('glinter-large.bin')) {
         const [, from, to] = options.headers.Range.match(/bytes=(\d+)-(\d+)/);
         return new Response(largeFile.subarray(Number(from), Number(to) + 1), { status:206 });

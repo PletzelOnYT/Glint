@@ -11,6 +11,16 @@ test('PAQ question ranges stay small enough for lazy worker loading', () => {
   assert.ok(ranges.every(([, , rows])=>rows<=5000));
   assert.equal(ranges.reduce((sum,[, , rows])=>sum+rows,0),index.recordCount);
 });
+test('counted prefix heads cover common completed-word contexts', () => {
+  const heads=JSON.parse(readFileSync(new URL('../public/models/glinter-prefix-heads.json', import.meta.url)));
+  const core=JSON.parse(readFileSync(new URL('../public/models/glinter-prefix-heads-core.json', import.meta.url)));
+  assert.ok(Object.keys(heads).length>10000);
+  assert.equal(Object.keys(core).length,1000);
+  assert.deepEqual(core['how '],heads['how ']);
+  assert.ok(heads['how '].includes('how to'));
+  assert.ok(heads['how to '].includes('how to make'));
+  assert.ok(heads['what '].every(text=>text.startsWith('what ')));
+});
 function context() {
   const storage = new Map();
   const localStorage = { getItem:key=>storage.get(key)||null, setItem:(key,value)=>storage.set(key,value) };
@@ -97,6 +107,8 @@ test('quantized worker predicts locally and keeps a statistical corpus fallback'
   const simulated=JSON.parse(readFileSync(new URL('../public/models/simulated.json', import.meta.url)));
   const simple=JSON.parse(readFileSync(new URL('../public/models/simple-topics.json', import.meta.url)));
   const popularity=JSON.parse(readFileSync(new URL('../public/models/topic-popularity.json', import.meta.url)));
+  const prefixHeads=JSON.parse(readFileSync(new URL('../public/models/glinter-prefix-heads.json', import.meta.url)));
+  const prefixCore=JSON.parse(readFileSync(new URL('../public/models/glinter-prefix-heads-core.json', import.meta.url)));
   assert.equal(model.name,'Glinter');
   assert.equal(model.quantization,'symmetric int8 per tensor');
   assert.ok(model.parameters>=3000000);
@@ -106,7 +118,11 @@ test('quantized worker predicts locally and keeps a statistical corpus fallback'
   assert.ok(simple.length>150000);
   function createPredictor(withModel) {
     const messages=[];
-    const sandbox=vm.createContext({self:{postMessage:m=>messages.push(m)},fetch:async url=>url.includes('glinter-model')
+    const sandbox=vm.createContext({self:{postMessage:m=>messages.push(m)},fetch:async url=>url.includes('glinter-prefix-heads-core')
+      ? {ok:true,json:async()=>prefixCore}
+      : url.includes('glinter-prefix-heads')
+      ? {ok:true,json:async()=>prefixHeads}
+      : url.includes('glinter-model')
       ? {ok:withModel,json:async()=>model}
       : {ok:true,json:async()=>url.includes('topic-popularity')?popularity:url.includes('simple-topics')?simple:url.includes('topics')?topics:url.includes('simulated')?simulated:queries},
       atob,Float32Array,Math,performance,Promise,Error});
@@ -133,9 +149,9 @@ test('quantized worker predicts locally and keeps a statistical corpus fallback'
   const typo=await predict('javascrpt');
   assert.ok(typo.suggestions.some(q=>q.startsWith('javascript')));
   const exact=await predict('recipe');
-  assert.equal(exact.suggestions.length,0);
-  const generic=await predict('how to');
-  assert.equal(generic.suggestions.length,0);
+  assert.equal(exact.suggestions.length,0,'the minimal fallback has no stored recipe continuations');
+  const generic=await predict('how to ');
+  assert.ok(generic.suggestions.some(text=>text.startsWith('how to m')));
   const question=await predict('how to ma');
   assert.ok(question.suggestions.length>0);
 });
@@ -154,12 +170,16 @@ test('Glinter loads the compressed local character model and keeps warm predicti
   const extra=readFileSync(new URL('../public/models/glinter-human-extra.bin', import.meta.url));
   const paqIndex=JSON.parse(readFileSync(new URL('../public/models/glinter-paq-index.json', import.meta.url)));
   const paq=readFileSync(new URL('../public/models/glinter-paq.bin', import.meta.url));
+  const prefixHeads=JSON.parse(readFileSync(new URL('../public/models/glinter-prefix-heads.json', import.meta.url)));
+  const prefixCore=JSON.parse(readFileSync(new URL('../public/models/glinter-prefix-heads-core.json', import.meta.url)));
   const files=Object.fromEntries(['glinter-model','queries','topics','simple-topics','topic-popularity']
     .map(name=>[name,JSON.parse(readFileSync(new URL(`../public/models/${name}.json`,import.meta.url)))]));
   const messages=[];
   let paqRequests=0;
   const sandbox=vm.createContext({self:{postMessage:message=>messages.push(message)},
-    fetch:async (url,options={})=>url.endsWith('glinter-ngrams.bin.gz')?new Response(compressed):
+    fetch:async (url,options={})=>url.endsWith('glinter-prefix-heads-core.json')?{ok:true,json:async()=>prefixCore}:
+      url.endsWith('glinter-prefix-heads.json')?{ok:true,json:async()=>prefixHeads}:
+      url.endsWith('glinter-ngrams.bin.gz')?new Response(compressed):
       url.endsWith('glinter-neural-words.bin.gz')?new Response(neuralWords):
       url.endsWith('glinter-bridge.json.gz')?new Response(bridge):
       url.endsWith('glinter-words.json.gz')?new Response(compressedWords):
@@ -190,6 +210,11 @@ test('Glinter loads the compressed local character model and keeps warm predicti
   }
   await sandbox.self.onmessage({data:{id:7,input:'why is the sky'}});
   assert.ok(paqRequests>0,'question suggestions should load a PAQ prefix range');
+  await sandbox.self.onmessage({data:{id:71,input:'how '}});
+  assert.ok(messages.at(-1).suggestions.length>=4,'a common trailing-space prefix should have useful completions');
+  assert.ok(messages.at(-1).suggestions.every(text=>text.startsWith('how ')));
+  await sandbox.self.onmessage({data:{id:72,input:'how to '}});
+  assert.ok(messages.at(-1).suggestions.includes('how to make'));
   for (const [id,input,expected] of [[7,'best gaming','best gaming pc'],
     [8,'why is the sky','why is the sky blue'],[9,'why is the sky b','why is the sky blue'],
     [10,'1 gallon','1 gallon water bottle'],[11,'g','gaming laptop']]) {

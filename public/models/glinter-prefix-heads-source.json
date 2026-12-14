@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-14",
+  "license": "CC-BY-SA-4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "sourceRows": 8065344,
+  "storedContexts": 14939,
+  "bytes": 1385480,
+  "coreContexts": 1000,
+  "coreBytes": 161517,
+  "changes": "Counted first and second word transitions from filtered, deduplicated source phrases; retained frequent contexts and a strong human-query continuation; no raw sessions retained",
+  "sources": [
+    {
+      "name": "human",
+      "url": "https://huggingface.co/datasets/amazon/AmazonQAC",
+      "license": "CDLA-Permissive-2.0",
+      "licenseUrl": "https://cdla.dev/permissive-2-0",
+      "revision": "975cbfac4623ffb054c59631e06e39d0831e47fb",
+      "authors": null,
+      "indexSha256": "6d16d120d29f9be2b1358e41105930cd8698f17b9dad70671a6a39af9435018b"
+    },
+    {
+      "name": "human-extra",
+      "url": "https://huggingface.co/datasets/amazon/AmazonQAC",
+      "license": "CDLA-Permissive-2.0",
+      "licenseUrl": "https://cdla.dev/permissive-2-0",
+      "revision": "975cbfac4623ffb054c59631e06e39d0831e47fb",
+      "authors": null,
+      "indexSha256": "ddecffc5ce9db8a3d64e39965478457fe2f88dbec6b4e72d39341aefae5f9e49"
+    },
+    {
+      "name": "paq",
+      "url": "https://dl.fbaipublicfiles.com/paq/v1/PAQ_L1.tar.gz",
+      "license": "CC-BY-SA-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "revision": "5ff856feb3c1eca84f942b4fe82afc44d80357bdbc541a88de7adac413072ca0",
+      "authors": "Patrick Lewis, Yuxiang Wu, Linqing Liu, Pasquale Minervini, Heinrich K\u00fcttler, Aleksandra Piktus, Pontus Stenetorp, and Sebastian Riedel",
+      "indexSha256": "4e3c848dee57846af675d2c5ad6179a1389bc18dfb8e7c58ccbb51764d2c92e2"
+    },
+    {
+      "name": "large",
+      "url": "https://huggingface.co/datasets/hotchpotch/wikipedia-english-ir-simulated-search-queries",
+      "license": "CC BY-SA 4.0; GFDL where applicable; see source card",
+      "licenseUrl": "https://huggingface.co/datasets/hotchpotch/wikipedia-english-ir-simulated-search-queries",
+      "revision": "b697bec9cf01849cde3282da3e51f00bcceeab61",
+      "authors": null,
+      "indexSha256": "f553fa5db0bcce1fde58de3c5ccdc6ad06c0f9baaedcb3f13a9f28f1b1a314d6"
+    }
+  ]
+}

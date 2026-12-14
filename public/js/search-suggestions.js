@@ -161,6 +161,9 @@ document.addEventListener('DOMContentLoaded', () => {
     input.parentElement.append(popup);
     popups.set(input, popup);
     input.addEventListener('compositionstart', () => { composing = true; });
+    input.addEventListener('pointerdown', () => {
+      if (activeInput === input && selectedKey) acceptTemporary(input);
+    });
     input.addEventListener('compositionend', () => { composing = false; captureInput(input); update(input); });
     input.addEventListener('beforeinput', () => {
       if (selectedKey && input.value !== userText) {
@@ -182,6 +185,15 @@ document.addEventListener('DOMContentLoaded', () => {
           ? (event.key === 'ArrowDown' ? Math.min(1, rows.length - 1) : rows.length - 1)
           : (oldIndex + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
         select(keyOf(rows[index]));
+        return;
+      }
+      if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key) && selectedKey && !event.shiftKey &&
+          !event.ctrlKey && !event.metaKey && !event.altKey &&
+          (event.key !== 'ArrowRight' ||
+           (input.selectionStart === input.value.length && input.selectionEnd === input.value.length))) {
+        // A caret movement accepts temporary popup text as editable user text.
+        // Let the browser perform the native caret movement afterward.
+        acceptTemporary(input);
         return;
       }
       const selected = rows.find(row => keyOf(row) === selectedKey);
@@ -242,6 +254,19 @@ document.addEventListener('DOMContentLoaded', () => {
     window.handleSearch(row.destinationUrl || row.text, window.activeTabId || 'newtab');
     if (row.type === 'search' || row.type === 'ai' || row.type === 'tail' || row.type === 'search-action') {
       window.glintSuggestions.recordSearch(row.text);
+    }
+  }
+
+  function acceptTemporary(input) {
+    clearTimeout(timer);
+    requestId++;
+    userText = input.value;
+    originalSelection = { start:input.selectionStart, end:input.selectionEnd,
+      direction:input.selectionDirection };
+    selectedKey = null;
+    for (const item of popups.get(input).children) {
+      item.classList.remove('selected');
+      item.setAttribute('aria-selected', 'false');
     }
   }
 
@@ -342,7 +367,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function render(input) {
     const popup = popups.get(input);
-    const query = userText.trim();
+    const query = userText.trimStart().replace(/\s+/g, ' ');
     const existing = new Map([...popup.children].map(item => [item.dataset.key, item]));
     for (let index = 0; index < rows.length; index++) {
       const row = rows[index];
@@ -364,7 +389,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const next = [];
     const add = row => {
       const key = keyOf(row);
-      if (next.length < 7 && !seen.has(key)) { next.push(row); seen.add(key); }
+      if (next.length < 8 && !seen.has(key)) { next.push(row); seen.add(key); }
     };
     add({ text: query, type: 'search-action' });
     for (const row of window.glintSuggestions.candidates(query)) add(row);
@@ -396,7 +421,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (predictionCache.size > 100) predictionCache.delete(predictionCache.keys().next().value);
       }
       if (data.id !== requestId || !activeInput || !getSuggestionPreferences().ai) return;
-      mergeRows(userText.trim(), data.suggestions, data.tails);
+      mergeRows(userText.trimStart().replace(/\s+/g, ' '), data.suggestions, data.tails);
       render(activeInput);
     };
     return worker;
@@ -412,8 +437,8 @@ document.addEventListener('DOMContentLoaded', () => {
       selectedKey = null;
     }
     activeInput = input;
-    const query = userText.trim();
-    if (!query) { close(); return; }
+    const query = userText.trimStart().replace(/\s+/g, ' ');
+    if (!query.trim()) { close(); return; }
     const cached = predictionCache.get(query.toLowerCase());
     mergeRows(query, cached?.suggestions || null, cached?.tails);
     render(input);
@@ -422,13 +447,16 @@ document.addEventListener('DOMContentLoaded', () => {
       ensureWorker();
       pendingQueries.set(id, query.toLowerCase());
       worker.postMessage({ id, input: query });
-    }, 80);
+    }, query.endsWith(' ') ? 0 : 80);
   }
 
   setTimeout(() => {
-    if (!getSuggestionPreferences().ai || worker) return;
+    if (getSuggestionPreferences().ai) ensureWorker().postMessage({ type:'warm-core' });
+  }, 100);
+  setTimeout(() => {
+    if (!getSuggestionPreferences().ai) return;
     const warm = () => {
-      if (getSuggestionPreferences().ai && !worker) ensureWorker().postMessage({ type:'warm' });
+      if (getSuggestionPreferences().ai) ensureWorker().postMessage({ type:'warm' });
     };
     if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout:3000 });
     else warm();
