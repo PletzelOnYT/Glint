@@ -39,6 +39,7 @@ export class ModelManager {
     this.llama = null;
     this.active = 0;
     this.queueTail = Promise.resolve();
+    this.lastHealthCheckAt = null;
     this.writeStatus();
   }
 
@@ -47,7 +48,8 @@ export class ModelManager {
       modelCandidate: modelName, progress: this.progress, error: this.error,
       cpu: { logicalCores: cpus().length }, gpu: this.llama?.gpu || 'Not detected',
       memory: { totalBytes: totalmem(), freeBytes: availableMemory() },
-      activeRequests: this.active, modelCached: existsSync(modelPath) };
+      activeRequests: this.active, modelCached: existsSync(modelPath),
+      lastHealthCheckAt: this.lastHealthCheckAt };
   }
 
   writeStatus() {
@@ -81,7 +83,21 @@ export class ModelManager {
       this.writeStatus();
       const { getLlama } = await import('node-llama-cpp');
       this.llama = await getLlama();
-      this.model = await this.llama.loadModel({ modelPath });
+      const loaded = await this.llama.loadModel({ modelPath });
+      try {
+        const context = await loaded.createContext({ contextSize: 512 });
+        try {
+          const { LlamaChatSession } = await import('node-llama-cpp');
+          const session = new LlamaChatSession({ contextSequence: context.getSequence() });
+          const answer = await session.prompt('Reply with the single word OK.', { maxTokens: 16, temperature: 0 });
+          if (!answer?.trim()) throw new Error('Model health check returned no text.');
+        } finally { await context.dispose(); }
+        this.model = loaded;
+      } catch (error) {
+        await loaded.dispose();
+        throw error;
+      }
+      this.lastHealthCheckAt = new Date().toISOString();
       this.state = 'ready';
       this.progress = 100;
       this.writeStatus();

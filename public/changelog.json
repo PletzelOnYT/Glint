@@ -9,7 +9,8 @@
       ],
       "improvements": [
         "Focus the existing top address bar after opening a blank tab with the plus button or Ctrl/Cmd+T, while allowing link-opened tabs to avoid stealing focus.",
-        "Add MiniSearch update and Glint Server integration guidance, plus regression checks for the key settings interface and updater conflicts."
+        "Add MiniSearch update and Glint Server integration guidance, plus regression checks for the key settings interface and updater conflicts.",
+        "Initialize the Glint Server AI model in the background at startup and confirm a real short inference before reporting it ready, with an opt-out for constrained hosts."
       ],
       "bugFixes": [],
       "version": "2.16.0",

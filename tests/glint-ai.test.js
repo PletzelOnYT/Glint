@@ -112,3 +112,20 @@ test('authorized streamed inference consumes one quota unit and the next request
     assert.equal(crossSite.statusCode, 403);
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('server startup initializes the model in the background without consuming a key quota', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'glint-ai-startup-'));
+  const store = new CredentialStore(dir);
+  const key = store.generateKey(1);
+  let started = 0;
+  const manager = { status: () => ({ state: 'loading' }),
+    ensureModel: async () => { started++; } };
+  const app = Fastify();
+  registerGlintAi(app, { store, manager });
+  try {
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(started, 1);
+    assert.equal(store.usage(key.id).used, 0);
+  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
+});

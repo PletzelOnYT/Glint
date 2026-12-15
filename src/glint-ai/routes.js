@@ -35,6 +35,15 @@ export function registerGlintAi(fastify, { store = new CredentialStore(), manage
   const pendingBySession = new Map();
   const perMinute = new Map();
   fastify.addHook('onClose', async () => store.close());
+  if (process.env.GLINT_AI_AUTO_INIT !== 'false') {
+    fastify.addHook('onListen', () => {
+      // Initialization is outside the request path and does not delay the web
+      // server. Unauthenticated HTTP requests never start or use inference.
+      queueMicrotask(() => manager.ensureModel().catch(() => {
+        // The status endpoint and owner CLI expose the real load error.
+      }));
+    });
+  }
 
   fastify.post('/glint-ai/connect', { bodyLimit: 1024 }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
