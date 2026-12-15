@@ -3,6 +3,21 @@
   "entries": [
     {
       "releaseDate": "2026-12-15",
+      "added": [
+        "Add a Chrome-inspired browser menu with local history, selective browsing-data deletion, zoom and fullscreen controls, print, copy link, and shortcuts to built-in Glint pages."
+      ],
+      "improvements": [
+        "Keep Tab Cloak at the top and Settings at the bottom while making the menu keyboard accessible, theme aware, and usable at narrow widths and high zoom."
+      ],
+      "bugFixes": [
+        "Keep the menu within the visible window at high zoom and restore keyboard focus when moving between menu views."
+      ],
+      "version": "2.17.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-15",
       "added": [],
       "improvements": [
         "Exclude training checkpoints, test fixtures, and Python bytecode from Docker's application build context while preserving runtime models and MiniSearch assets."

@@ -7,7 +7,7 @@
 
 <!-- glint-release:start -->
 <p align="center">
-  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.16.1-blue" alt="Version 2.16.1"></a>
+  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.17.0-blue" alt="Version 2.17.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License AGPL-3.0"></a>
   <a href="public/version.json"><img src="https://img.shields.io/badge/status-Development-orange" alt="Development status"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Node.js-%3E%3D22.12.0-339933" alt="Node.js 22.12.0 or newer"></a>
@@ -20,13 +20,14 @@
   <a href="public/version.json">Version metadata</a>
 </p>
 
-Glint runs inside your existing browser and uses a Node.js server. The current version is **2.16.1**, on the **Development** channel, with build identifier **`2.16.1-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
+Glint runs inside your existing browser and uses a Node.js server. The current version is **2.17.0**, on the **Development** channel, with build identifier **`2.17.0-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
 
 <!-- glint-release:end -->
 
 ## Features
 
 - **Chrome-inspired interface:** an address bar, navigation controls, multiple tabs, animated tab opening and closing, and drag-and-drop tab reordering. New blank tabs focus the top address bar for immediate typing. Tab order and saved tabs persist locally.
+- **Browser menu:** the three-dot menu provides local browsing history, selective deletion of Glint history and suggestion data, zoom, fullscreen, print, page link copying, and shortcuts to built-in tools and Settings. Tab Cloak remains at the top.
 - **Light and dark appearance:** switch themes in Settings; your preference is saved in the browser.
 - **MiniSearch by default:** search the web and images in a native `glint://search` tab. MiniSearch provides result ranking, citations, follow-up questions, optional browser-side AI models, local history, analytics, and result caching. Web requests use the private MiniSearch/SearXNG backend; AI inference defaults to the user's browser. [Integration details](docs/minisearch-integration.md).
 - **Reviewed MiniSearch updates:** a scheduled workflow checks official upstream releases, protects Glint's custom code with a three-way merge, and prepares a draft PR after automated checks. [Update process](docs/minisearch-updates.md).

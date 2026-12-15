@@ -179,52 +179,65 @@
     </div>
   </div>
 
-  <div class="options-dropdown" id="options-dropdown">
-    <div class="menu-item" id="tab-cloak-btn">
-      Tab Cloak
+  <div class="options-dropdown" id="options-dropdown" role="dialog" aria-label="Glint browser menu" hidden>
+    <div class="menu-fixed-top">
+      <div class="menu-item" id="tab-cloak-btn" role="button" tabindex="0">Tab Cloak</div>
     </div>
-
-    <div class="menu-divider"></div>
-
-    <button class="menu-item settings-menu-item" id="settings-menu-btn" type="button">
-      <i class="fas fa-cog" aria-hidden="true"></i>
-      <span>Settings</span>
-    </button>
-
-    <div class="menu-divider"></div>
-
-    <div class="menu-label">Search</div>
-    <div class="menu-item search-option" data-engine="minisearch">
-      <input type="radio" id="dropdown-minisearch" name="dropdown-search-engine" value="minisearch">
-      <label for="dropdown-minisearch">MiniSearch</label>
+    <div class="menu-scroll" id="menu-scroll">
+      <div class="menu-view" data-menu-view="main">
+        <h2 class="menu-heading">Your Glint</h2>
+        <div class="menu-card">
+          <button class="menu-command" type="button" data-menu-action="new-tab"><i class="fas fa-plus" aria-hidden="true"></i><span>New tab</span><kbd>Ctrl/⌘ T</kbd></button>
+          <button class="menu-command" type="button" data-menu-open="history"><i class="fas fa-history" aria-hidden="true"></i><span>History</span><i class="fas fa-chevron-right menu-chevron" aria-hidden="true"></i></button>
+        </div>
+        <h2 class="menu-heading">Privacy and browsing</h2>
+        <div class="menu-card">
+          <button class="menu-command" type="button" data-menu-open="clear"><i class="fas fa-trash-alt" aria-hidden="true"></i><span>Delete browsing data</span><i class="fas fa-chevron-right menu-chevron" aria-hidden="true"></i></button>
+        </div>
+        <h2 class="menu-heading">Tools and actions</h2>
+        <div class="menu-card">
+          <div class="menu-zoom" role="group" aria-label="Zoom Glint">
+            <i class="fas fa-search-plus" aria-hidden="true"></i><span>Zoom</span>
+            <button type="button" id="menu-zoom-out" aria-label="Zoom out">−</button>
+            <output id="menu-zoom-value" aria-live="polite">100%</output>
+            <button type="button" id="menu-zoom-in" aria-label="Zoom in">+</button>
+            <span class="menu-zoom-divider" aria-hidden="true"></span>
+            <button type="button" id="menu-fullscreen" aria-label="Toggle fullscreen"><i class="fas fa-expand" aria-hidden="true"></i></button>
+          </div>
+          <button class="menu-command" type="button" data-menu-action="print"><i class="fas fa-print" aria-hidden="true"></i><span>Print</span><kbd>Ctrl/⌘ P</kbd></button>
+          <button class="menu-command" type="button" data-menu-action="copy-link"><i class="fas fa-link" aria-hidden="true"></i><span>Copy page link</span></button>
+          <button class="menu-command" type="button" data-menu-open="tools"><i class="fas fa-toolbox" aria-hidden="true"></i><span>More tools</span><i class="fas fa-chevron-right menu-chevron" aria-hidden="true"></i></button>
+        </div>
+      </div>
+      <div class="menu-view" data-menu-view="history" hidden>
+        <button class="menu-back" type="button" data-menu-back><i class="fas fa-arrow-left" aria-hidden="true"></i><span>History</span></button>
+        <p class="menu-note">Pages visited in Glint on this device.</p>
+        <div class="menu-card menu-history-list" id="menu-history-list"></div>
+      </div>
+      <div class="menu-view" data-menu-view="clear" hidden>
+        <button class="menu-back" type="button" data-menu-back><i class="fas fa-arrow-left" aria-hidden="true"></i><span>Delete browsing data</span></button>
+        <p class="menu-note">Clear Glint's local history and suggestions. MiniSearch's own data is managed inside MiniSearch.</p>
+        <div class="menu-card menu-clear-options">
+          <label><input type="checkbox" id="menu-clear-visits" checked><span>Visited pages</span></label>
+          <label><input type="checkbox" id="menu-clear-searches" checked><span>Previous searches</span></label>
+          <label><input type="checkbox" id="menu-clear-knowledge"><span>Saved MiniSearch result suggestions</span></label>
+        </div>
+        <button class="menu-primary-action" type="button" id="menu-clear-confirm">Delete selected data</button>
+        <p class="menu-note menu-result" id="menu-clear-result" role="status"></p>
+      </div>
+      <div class="menu-view" data-menu-view="tools" hidden>
+        <button class="menu-back" type="button" data-menu-back><i class="fas fa-arrow-left" aria-hidden="true"></i><span>More tools</span></button>
+        <div class="menu-card">
+          <button class="menu-command" type="button" data-menu-action="reload"><i class="fas fa-redo" aria-hidden="true"></i><span>Reload tab</span></button>
+          <button class="menu-command" type="button" data-menu-target="glint://settings/searchEngines"><i class="fas fa-search" aria-hidden="true"></i><span>Manage search engines</span></button>
+          <button class="menu-command" type="button" data-menu-target="glint://settings/help/technical"><i class="fas fa-info-circle" aria-hidden="true"></i><span>Technical information</span></button>
+          <button class="menu-command" type="button" data-menu-target="glint://settings/help/licenses"><i class="fas fa-balance-scale" aria-hidden="true"></i><span>Open-source licenses</span></button>
+        </div>
+      </div>
     </div>
-    <div class="menu-item search-option" data-engine="google">
-      <input type="radio" id="dropdown-google" name="dropdown-search-engine" value="google">
-      <label for="dropdown-google">Google</label>
-    </div>
-    <div class="menu-item search-option" data-engine="bing">
-      <input type="radio" id="dropdown-bing" name="dropdown-search-engine" value="bing">
-      <label for="dropdown-bing">Bing</label>
-    </div>
-    <div class="menu-item search-option" data-engine="duckduckgo">
-      <input type="radio" id="dropdown-duckduckgo" name="dropdown-search-engine" value="duckduckgo">
-      <label for="dropdown-duckduckgo">DuckDuckGo</label>
-    </div>
-    <div class="menu-item search-option" data-engine="yahoo">
-      <input type="radio" id="dropdown-yahoo" name="dropdown-search-engine" value="yahoo">
-      <label for="dropdown-yahoo">Yahoo</label>
-    </div>
-    <div class="menu-item search-option" data-engine="brave">
-      <input type="radio" id="dropdown-brave" name="dropdown-search-engine" value="brave">
-      <label for="dropdown-brave">Brave Search</label>
-    </div>
-    <div class="menu-item search-option" data-engine="startpage">
-      <input type="radio" id="dropdown-startpage" name="dropdown-search-engine" value="startpage">
-      <label for="dropdown-startpage">Startpage</label>
-    </div>
-    <div class="menu-item search-option" data-engine="ecosia">
-      <input type="radio" id="dropdown-ecosia" name="dropdown-search-engine" value="ecosia">
-      <label for="dropdown-ecosia">Ecosia</label>
+    <div class="menu-footer">
+      <button class="menu-footer-action" type="button" data-menu-target="glint://settings/help"><i class="fas fa-question-circle" aria-hidden="true"></i><span>Help</span></button>
+      <button class="menu-footer-action settings-menu-item" id="settings-menu-btn" type="button"><i class="fas fa-cog" aria-hidden="true"></i><span>Settings</span></button>
     </div>
   </div>
 
