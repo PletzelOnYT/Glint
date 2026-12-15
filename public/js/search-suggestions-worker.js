@@ -631,13 +631,26 @@ function wordCompletions(key) {
     .slice(0, 5).map(([word]) => [...words, word].join(' '));
 }
 function generatedSuggestions(key) {
-  if (!wordModel?.suffixes || !key.startsWith('how to ') || /[:/@0-9]/.test(key) ||
-      !/^[a-z ]+$/.test(key)) return [];
+  if (!wordModel?.suffixes || /[:/@0-9]/.test(key) || !/^[a-z ]+$/.test(key)) return [];
   const words = key.trim().split(/\s+/);
+  if (words.length < 2 || words.length > 5 || (!key.endsWith(' ') &&
+      (wordModel.vocabulary[words.at(-1)] || 0) < 20)) return [];
   const context = wordModel.suffixes[words.slice(-3).join(' ')] ||
-    wordModel.suffixes[words.slice(-2).join(' ')] || [];
-  return context.slice(0, 8).map(([suffix]) => `${key.trim()} ${suffix}`)
-    .filter(text => text.length <= 80 && queries[lowerBound(queries, text)] !== text).slice(0, 5);
+    (words.length <= 3 ? wordModel.suffixes[words.slice(-2).join(' ')] : null) || [];
+  const vector = neuralContext(words);
+  return context.map(([suffix, count]) => {
+    const next = suffix.split(' ')[0];
+    const text = `${key.trim()} ${suffix}`;
+    const neural = neuralWordScore(vector, next);
+    return { text, score:Math.log1p(count) +
+      (Number.isFinite(neural) ? Math.max(-2, Math.min(2, neural)) * .25 : 0) -
+      suffix.length * .008 };
+  }).filter(({ text }) => text.length <= 100 &&
+    queries[lowerBound(queries, text)] !== text &&
+    !glintSuggestionGuardrails.unsafe(text) &&
+    glintSuggestionGuardrails.meaningful(text))
+    .sort((a, b) => b.score - a.score || a.text.localeCompare(b.text))
+    .slice(0, 5).map(item => item.text);
 }
 function neuralContext(words) {
   if (!neuralWords) return null;
@@ -769,11 +782,15 @@ function suggest(input, key, probabilities, expanded = [], human = null, paq = [
     const completedWords = wordCompletions(key);
     const neuralGenerated = neuralCompletions(key);
     const suggestions = [];
-    const limit = key.endsWith(' ') && headCandidates(key).length ? 7 : 5;
+    const limit = 7;
     const add = text => { if (text && !suggestions.includes(text) && suggestions.length < limit) suggestions.push(text); };
     // Reserve room for whole-query evidence after the quick word heads. The
     // early partial response can still show all seven heads while indexes load.
-    if (key.endsWith(' ')) for (const text of headCandidates(key).slice(0, 5)) add(text);
+    if (key.endsWith(' ')) {
+      const headQuota = key.trim().split(/\s+/).length === 1 ? 7 :
+        key.trim().split(/\s+/).length <= 3 ? 5 : 3;
+      for (const text of headCandidates(key).slice(0, headQuota)) add(text);
+    }
     const prefixCompletion = corrected[0]?.startsWith(key);
     const lastWord = key.split(' ').at(-1);
     const correctedWord = corrected[0]?.split(' ').at(-1);
@@ -807,50 +824,50 @@ function suggest(input, key, probabilities, expanded = [], human = null, paq = [
           retrieved[0]?.[key.length] !== ' ' && retrieved[0]?.[key.length] !== '?') {
         for (const match of neuralGenerated.slice(0, 1)) add(match);
       }
-      if (prefixCompletion && key.startsWith('how to ')) {
+      if (prefixCompletion && retrieved.length < 3 && key.endsWith(' ')) {
         add(corrected[0]);
         for (const match of retrieved.slice(0, 1)) add(match);
       } else {
         if (/^(?:why|what|where|how|which) (?:is|are|was|were)\b/.test(key) &&
             retrieved.length >= 3 && (wordModel?.vocabulary[lastWord] || 0) > 3 &&
             neuralGenerated[0]) {
+          if (retrieved.includes(neuralGenerated[0])) add(neuralGenerated[0]);
           add(retrieved[0]);
           add(neuralGenerated[0]);
         }
         for (const match of retrieved) add(match);
       }
-      if (retrieved.length < 3 || (prefixCompletion && key.startsWith('how to '))) {
+      if (retrieved.length < 5 || key.endsWith(' ')) {
         for (const match of generated) add(match);
       }
-      if (retrieved.length < 3) for (const match of neuralGenerated) add(match);
+      if (retrieved.length < 4) for (const match of neuralGenerated) add(match);
       if (retrieved.length < 3 && !(wordModel?.vocabulary[lastWord] > 3)) {
         for (const match of completedWords) add(match);
       }
       for (const match of retrieved) add(match);
     }
+    if (key.endsWith(' ')) for (const text of headCandidates(key)) add(text);
     if (!suggestions.length && queries[lowerBound(queries, key)] !== key) {
       for (const term of typoSuggestions(key)) { add(term); for (const match of rankCandidates(term, null).slice(0, 2)) add(match); }
     }
     return suggestions;
 }
 async function contextualTails(key) {
-  const words = key.split(/\s+/);
-  if (words.length < 5 || key.length < 24 || /[^a-z0-9' -]/.test(key) ||
-      words.at(-1).length < 3) return [];
-  const contentWords = words.slice(0, -2).filter(word => word.length >= 4 &&
-    !/^(?:that|this|what|when|where|which|about|very|with|from|have|your|into|then)$/.test(word));
-  // A tail is a related query anchored on a meaningful trailing phrase.
-  // Keep the full query separate from its shortened display text, as Chromium
-  // does for SEARCH_SUGGEST_TAIL matches.
+  const words = key.trim().split(/\s+/);
+  if (words.length < 4 || /[^a-z0-9' -]/.test(key) || words.at(-1).length < 3) return [];
+  const matches = new Map();
+  const vector = neuralContext(words);
+  // Retrieve only phrases that share the final words, then attach their
+  // continuation to the original query. The hidden prefix stays in `text`;
+  // `display` is only the abbreviated label shown in the popup.
   for (const count of [3, 2, 1]) {
-    const tail = words.slice(-count).join(' ');
-    if (tail.length < (count === 1 ? 5 : 8) ||
-        (count === 1 && /^(?:the|and|for|with|from|that|this|have|what|when|where|into|about|an|a|to|on|in)$/.test(words.at(-2))) ||
-        /^(?:the|and|for|with|from|that|this|have|what|when|where|into|about)\b/.test(tail)) continue;
-    const displayStem = count === 1 ? words.slice(-2).join(' ') : tail;
-    const largeKey = partitionKey(tail, largeIndex);
-    const humanKey = partitionKey(tail, humanIndex);
-    const extraKey = partitionKey(tail, extraIndex);
+    const anchor = words.slice(-count).join(' ');
+    const hidden = key.slice(0, -anchor.length).trim();
+    if (hidden.split(' ').length < 2 || (count === 1 && anchor.length < 5) ||
+        /^(?:the|and|for|with|from|that|this|have|what|when|where|into|about|an|a|to|on|in)$/.test(anchor)) continue;
+    const largeKey = partitionKey(anchor, largeIndex);
+    const humanKey = partitionKey(anchor, humanIndex);
+    const extraKey = partitionKey(anchor, extraIndex);
     const [largeResult, humanResult, extraResult] = await Promise.allSettled([
       largeKey ? fetchLargePartition(largeKey) : Promise.resolve([]),
       humanKey ? fetchHumanPartition(humanKey) : Promise.resolve(null),
@@ -859,36 +876,40 @@ async function contextualTails(key) {
     const large = largeResult.status === 'fulfilled' ? largeResult.value : [];
     const human = mergeHuman(humanResult.status === 'fulfilled' ? humanResult.value : null,
       extraResult.status === 'fulfilled' ? extraResult.value : null);
-    const matches = new Map();
     const consider = (text, popularity = 0) => {
-      if (!text.startsWith(tail + ' ') || text.length > 75 || text === key ||
+      if (!text.startsWith(anchor + ' ') || text.length > 75 ||
           text.split(' ').length > count + 5 || /\b(?:[a-z] ){3,}[a-z]\b/.test(text)) return;
-      const next = text.slice(tail.length + 1).split(/[\s?]/, 1)[0];
-      if (next.length < 3 || next === words.at(-2) || !/^[a-z0-9'-]+$/.test(next)) return;
-      const related = text.split(/\s+/).some(term => contentWords.some(word =>
-        term === word || (word.length >= 6 && term.startsWith(word.slice(0, 5)))));
-      // A one-word anchor is broad. Require evidence from the rest of a
-      // meaningful sentence before showing it as a contextual suggestion.
-      if (contentWords.length >= 2 && !related) return;
-      const completed = count === 1 && !related ? `${words.at(-2)} ${text}` : text;
-      const context = neuralContext(words);
-      const neural = neuralWordScore(context, next);
-      const score = Math.log1p(popularity) * .18 + (related ? 1.2 : 0) +
-        (Number.isFinite(neural) ? Math.max(-2, Math.min(2, neural)) * .15 : 0) -
-        (text.length - tail.length) * .01;
-      if (!matches.has(completed) || score > matches.get(completed)) matches.set(completed, score);
+      const rawSuffix = text.slice(anchor.length).trim().split(/\s+/);
+      const connector = /^(?:in|on|for|with|without|using|after|before|during|near|from|to|and|or|that|which|when|while)$/.test(rawSuffix[0]);
+      const suffix = ' ' + rawSuffix.slice(0, connector ? 2 : 1).join(' ');
+      const next = rawSuffix[0];
+      if (!/^[a-z0-9'-]+$/.test(next) || next === words.at(-1) ||
+          /^(?:a|an|the|of|to|in|on|for|with|and|or|by|from)$/.test(rawSuffix[connector ? 1 : 0])) return;
+      const exact = wordModel?.next[words.slice(-2).join(' ')]?.find(([candidate]) => candidate === next)?.[1] || 0;
+      if (exact < 2) return;
+      const observed = contextualCount(words, next);
+      const neural = neuralWordScore(vector, next);
+      const full = key + suffix;
+      if (full.length > 130 || glintSuggestionGuardrails.unsafe(full) ||
+          !glintSuggestionGuardrails.meaningful(full)) return;
+      const score = count * .6 + Math.log1p(popularity) * .15 +
+        Math.log1p(observed) * .35 +
+        (Number.isFinite(neural) ? Math.max(-2, Math.min(2, neural)) * .2 : 0) -
+        suffix.length * .015;
+      if (!matches.has(full) || score > matches.get(full).score) {
+        matches.set(full, { text:full, score,
+          tail:{ display:anchor + suffix, prefix:anchor, kind:'contextual' } });
+      }
     };
-    for (let i = lowerBound(queries, tail); i < queries.length && queries[i].startsWith(tail); i++) consider(queries[i]);
-    for (let i = lowerBound(large, tail); i < large.length && large[i].startsWith(tail); i++) consider(large[i]);
-    if (human) for (let i = lowerBound(human.queries, tail);
-        i < human.queries.length && human.queries[i].startsWith(tail); i++) {
+    for (let i = lowerBound(queries, anchor); i < queries.length && queries[i].startsWith(anchor); i++) consider(queries[i]);
+    for (let i = lowerBound(large, anchor); i < large.length && large[i].startsWith(anchor); i++) consider(large[i]);
+    if (human) for (let i = lowerBound(human.queries, anchor);
+        i < human.queries.length && human.queries[i].startsWith(anchor); i++) {
       consider(human.queries[i], human.popularity.get(human.queries[i]) || 0);
     }
-    const ranked = [...matches].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, 4).map(([text]) => ({ text, tail:text.startsWith(displayStem) ? displayStem : tail }));
-    if (ranked.length) return ranked;
+    if (matches.size >= 8) break;
   }
-  return [];
+  return [...matches.values()].sort((a, b) => b.score - a.score || a.text.localeCompare(b.text)).slice(0, 1);
 }
 self.onmessage = async ({ data }) => {
   if (data.type === 'stop-online') { onlineGeneration++; onlineController?.abort(); return; }
@@ -961,16 +982,18 @@ self.onmessage = async ({ data }) => {
     let tails = {};
     const fullPrefix = rankCandidates(key, probabilities, expanded || [], human, paq)
       .filter(text => text.startsWith(key));
-    if (fullPrefix.length < 2) {
+    const longQuery = key.trim().split(/\s+/).length >= 6;
+    if (fullPrefix.length < 4) {
       const related = await contextualTails(key);
       if (latestId !== id) return;
       if (related.length) {
-        const corrected = correctedQueries(input);
-        suggestions = [...suggestions.filter(text => text.startsWith(key) || corrected.includes(text)).slice(0, 2),
-          ...related.map(row => row.text)].filter((text, index, all) => all.indexOf(text) === index).slice(0, 5);
-        tails = Object.fromEntries(related.map(row => [row.text, { display:row.text, prefix:row.tail }]));
+        suggestions = [...(longQuery ? [] : suggestions.slice(0, 7 - Math.min(2, related.length))),
+          ...related.slice(0, 2).map(row => row.text)]
+          .filter((text, index, all) => all.indexOf(text) === index).slice(0, 7);
+        tails = Object.fromEntries(related.map(row => [row.text, row.tail]));
       }
     }
+    if (longQuery && !Object.keys(tails).length) suggestions = suggestions.slice(0, 2);
     cache.set(key, { suggestions, tails });
     if (cache.size > 100) cache.delete(cache.keys().next().value);
     postSuggestionResult({ id, suggestions, tails, elapsed: performance.now() - start });

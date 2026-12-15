@@ -1,7 +1,7 @@
 {
-  "trainingRuns": 16,
-  "trainedEpochs": 18,
-  "bestScore": 1.9872184002207582,
+  "trainingRuns": 18,
+  "trainedEpochs": 20,
+  "bestScore": 1.9651265152485187,
   "history": [
     {
       "run": 1,
@@ -392,6 +392,62 @@
       "vocabularySize": 50000,
       "score": 1.9872184002207582,
       "accepted": true
+    },
+    {
+      "run": 17,
+      "epoch": 1,
+      "human": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.5161666666666667,
+        "sampled32Loss": 1.8828103646874281
+      },
+      "humanExtra": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.48291666666666666,
+        "sampled32Loss": 2.036981231398558
+      },
+      "wiki": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.41841666666666666,
+        "sampled32Loss": 2.1851552716145615
+      },
+      "paq": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.5323333333333333,
+        "sampled32Loss": 1.787522067809927
+      },
+      "phase": "paq-v1",
+      "vocabularySize": 50000,
+      "score": 1.9731172338776186,
+      "accepted": true
+    },
+    {
+      "run": 18,
+      "epoch": 1,
+      "human": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.518,
+        "sampled32Loss": 1.8714448449120629
+      },
+      "humanExtra": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.4855,
+        "sampled32Loss": 2.0268461163748666
+      },
+      "wiki": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.4185,
+        "sampled32Loss": 2.18037294643542
+      },
+      "paq": {
+        "examples": 12000,
+        "sampled32Accuracy": 0.5323333333333333,
+        "sampled32Loss": 1.7818421532717255
+      },
+      "phase": "paq-v1",
+      "vocabularySize": 50000,
+      "score": 1.9651265152485187,
+      "accepted": true
     }
   ],
   "vocabularySize": 50000,
@@ -401,10 +457,10 @@
   "humanTrainingTokensRead": 15603667,
   "wikiTrainingQueriesRead": 1804694,
   "wikiTrainingTokensRead": 12900577,
-  "lastRunSeconds": 201.3,
+  "lastRunSeconds": 229.2,
   "hardTrainingExamples": 0,
-  "phaseEpochs": 6,
+  "phaseEpochs": 8,
   "phase": "paq-v1",
-  "paqTrainingQueriesRead": 2495258,
-  "paqTrainingTokensRead": 22981111
+  "paqTrainingQueriesRead": 4993892,
+  "paqTrainingTokensRead": 45988099
 }

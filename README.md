@@ -7,7 +7,7 @@
 
 <!-- glint-release:start -->
 <p align="center">
-  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.13.0-blue" alt="Version 2.13.0"></a>
+  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.14.0-blue" alt="Version 2.14.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License AGPL-3.0"></a>
   <a href="public/version.json"><img src="https://img.shields.io/badge/status-Development-orange" alt="Development status"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Node.js-%3E%3D22.12.0-339933" alt="Node.js 22.12.0 or newer"></a>
@@ -20,7 +20,7 @@
   <a href="public/version.json">Version metadata</a>
 </p>
 
-Glint runs inside your existing browser and uses a Node.js server. The current version is **2.13.0**, on the **Development** channel, with build identifier **`2.13.0-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
+Glint runs inside your existing browser and uses a Node.js server. The current version is **2.14.0**, on the **Development** channel, with build identifier **`2.14.0-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
 
 <!-- glint-release:end -->
 
@@ -34,7 +34,7 @@ Glint runs inside your existing browser and uses a Node.js server. The current v
 - **About and technical information:** view the installed version, release channel, build identifier and date, host browser, runtime, and engine details. When live server metadata is unavailable, generated build information is labeled as such.
 - **Open-source information:** view project attribution, dependency versions, license links, and bundled license texts.
 - **Release notes and update checks:** read the local structured changelog and manually check GitHub Releases. The checker distinguishes the installed build from published releases; it does not install updates automatically.
-- **Local search suggestions:** saved searches, decoded search history, visited pages, internal pages, and Glinter's local completion and spelling models. Glinter indexes about 8.33 million distinct phrases, including filtered human searches and generated questions across many subjects, and uses a trained next-word ranker to form some new completions. A compact prefix table supplies common next-word suggestions while larger models load. Contextual tail suggestions shorten related searches with an ellipsis while keeping their full search text for selection. Suggestions leave typed text untouched until selected with the keyboard or clicked; Right Arrow accepts a selected result for further editing. The dropdown updates rows in place and has separate privacy controls. [Model details](docs/search-suggestions-model.md) · [Dataset and training pipeline](docs/glinter-datasets.md).
+- **Local search suggestions:** saved searches, decoded search history, visited pages, internal pages, and Glinter's local completion and spelling models. Glinter indexes about 10.83 million distinct phrases, including filtered human searches and generated questions across many subjects, and uses a trained next-word ranker to form some new completions. A compact prefix table supplies common next-word suggestions while larger models load. Contextual tail suggestions shorten related searches with an ellipsis while keeping their full search text for selection. Suggestions leave typed text untouched until selected with the keyboard or clicked; Right Arrow accepts a selected result for further editing. The dropdown updates rows in place and has separate privacy controls. [Model details](docs/search-suggestions-model.md) · [Dataset and training pipeline](docs/glinter-datasets.md).
 - **Suggestion safety and optional public knowledge:** local context rules screen suggested text from every source without changing what you type. An off-by-default Search setting can send a sparse query to Wikipedia's public API after a pause and add relevant article titles. A separate off-by-default option lets Glinter reuse public MiniSearch result titles locally. Neither option silently sends browsing history.
 - **Proxy engine:** Scramjet with Epoxy transport and a Wisp endpoint served by the application.
 

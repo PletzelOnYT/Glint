@@ -1437,21 +1437,73 @@ body.dragging {
 }
 /* Omnibox and New Tab suggestions */
 .address-bar-container,
-.search-bar { position: relative; }
+.search-bar {
+  position: relative;
+  isolation: isolate;
+  --suggestions-extent: 0px;
+}
+.address-bar-container { --suggestion-surface: var(--bg-input); }
+.search-bar {
+  --suggestion-surface: var(--bg-card);
+  border-color: transparent;
+  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.search-bar:hover,
+.search-bar:focus-within { --suggestion-surface: var(--bg-card-hover); }
+.address-bar-container,
+.search-bar,
+.search-bar:hover,
+.search-bar:focus-within { background: transparent; border-color: transparent; }
+.address-bar-container:focus-within { box-shadow: none; }
+.address-bar-container::before,
+.search-bar::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  height: calc(100% + var(--suggestions-extent));
+  background: var(--suggestion-surface);
+  box-shadow: none;
+  pointer-events: none;
+  transition: height 180ms cubic-bezier(.2, 0, .2, 1),
+    box-shadow 180ms ease, border-color 180ms ease;
+}
+.address-bar-container::before { border-radius: 20px; }
+.search-bar::before {
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+}
+.search-bar:hover::before { border-color: var(--border-hover); }
+.search-bar:focus-within::before { border-color: var(--search-focus-border); }
+.address-bar-container:focus-within::before {
+  box-shadow: 0 0 0 2px var(--border-hover);
+}
+.address-bar-container.suggestions-open::before {
+  box-shadow: 0 0 0 2px var(--border-hover), 0 9px 20px var(--shadow);
+}
+.search-bar.suggestions-open { --suggestion-surface: var(--bg-input); }
+.search-bar.suggestions-open::before {
+  box-shadow: 0 9px 20px var(--shadow);
+}
 .search-bar:has(.glint-suggestions:not([hidden])) { z-index: 2; }
 .glint-suggestions[hidden] { display: none; }
 .glint-suggestions {
   position: absolute;
-  z-index: 1100;
-  top: calc(100% - 1px);
+  z-index: 1;
+  top: 100%;
   left: 0;
   right: 0;
   padding: 4px 0 8px;
-  border: 1px solid var(--border-color);
-  border-radius: 0 0 16px 16px;
-  background: var(--bg-dropdown);
-  box-shadow: 0 9px 20px var(--shadow);
+  max-height: var(--suggestions-extent);
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--text-primary);
+  transition: max-height 180ms cubic-bezier(.2, 0, .2, 1);
 }
 .glint-suggestion {
   position: relative;

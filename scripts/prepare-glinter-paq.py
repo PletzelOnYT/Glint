@@ -20,6 +20,7 @@ MODELS = ROOT / 'public/models'
 FIXTURES = ROOT / 'tests/fixtures'
 SOURCE = 'https://dl.fbaipublicfiles.com/paq/v1/PAQ_L1.tar.gz'
 ARCHIVE_SHA256 = '5ff856feb3c1eca84f942b4fe82afc44d80357bdbc541a88de7adac413072ca0'
+TRAIN_BUCKET_END = 42
 START = re.compile(r'^(?:who|what|when|where|why|how|which|can|could|does|do|did|is|are|was|were|should|would|will)\b')
 VALID = re.compile(r"[a-z0-9 ,.'?&()/-]+\Z")
 
@@ -105,7 +106,7 @@ def main(archive):
                 if digest[0] < 40:
                     test.add(query)
                 continue
-            if bucket >= 22:
+            if bucket >= TRAIN_BUCKET_END:
                 continue
             if query in existing:
                 rejected['existing'] += 1
@@ -131,7 +132,7 @@ def main(archive):
         'license': 'CC-BY-SA-3.0', 'licenseUrl': 'https://creativecommons.org/licenses/by-sa/3.0/',
         'changes': 'Only question text retained; normalized, format-screened, hash-sampled, deduplicated, and prefix-partitioned for autocomplete',
         'sourceSha256': source_hash.hexdigest(),
-        'sourceRows': number, 'selection': 'filtered English question forms; fixed hash buckets 0/1 reserved for validation/test, buckets 2-21 for training; old frozen cases and existing phrases excluded',
+        'sourceRows': number, 'selection': f'filtered English question forms; fixed hash buckets 0/1 reserved for validation/test, buckets 2-{TRAIN_BUCKET_END - 1} for training; old frozen cases and existing phrases excluded',
         'trainingQueries': len(selected), 'validationQueries': len(validation), 'testQueries': len(test),
         'rejected': dict(rejected), 'prefixGroups': len(ranges),
         'binaryBytes': binary.stat().st_size, 'indexBytes': index.stat().st_size}

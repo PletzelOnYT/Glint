@@ -273,10 +273,18 @@ test('Glinter loads the compressed local character model and keeps warm predicti
     await sandbox.self.onmessage({data:{id,input}});
     assert.ok(messages.at(-1).suggestions.includes(expected),`${input}: ${messages.at(-1).suggestions}`);
   }
-  await sandbox.self.onmessage({data:{id:12,input:'how to improve performance on an old laptop'}});
+  await sandbox.self.onmessage({data:{id:12,input:'best places to visit in new york'}});
   const tailResult=messages.at(-1);
   assert.equal(tailResult.error,undefined);
   assert.ok(Object.keys(tailResult.tails || {}).length > 0);
   assert.ok(Object.keys(tailResult.tails).every(text => !text.includes('…') &&
-    tailResult.suggestions.includes(text) && tailResult.tails[text].display === text));
+    tailResult.suggestions.includes(text) &&
+    text.endsWith(tailResult.tails[text].display) &&
+    tailResult.tails[text].display.startsWith(tailResult.tails[text].prefix)));
+  assert.ok(tailResult.suggestions.includes('best places to visit in new york city'));
+  await sandbox.self.onmessage({data:{id:13,input:'why is the sky blue at sunset'}});
+  assert.deepEqual(Object.keys(messages.at(-1).tails || {}), []);
+  await sandbox.self.onmessage({data:{id:14,input:'how '}});
+  assert.ok(messages.at(-1).suggestions.length >= 5);
+  assert.ok(messages.at(-1).suggestions.every(text => text.startsWith('how ')));
 });

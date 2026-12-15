@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-14",
+  "generatedAt": "2026-12-15",
   "license": "CC-BY-SA-4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-  "sourceRows": 8065344,
-  "storedContexts": 14939,
-  "bytes": 1385480,
+  "sourceRows": 10563978,
+  "storedContexts": 15352,
+  "bytes": 1438184,
   "coreContexts": 1000,
-  "coreBytes": 161517,
+  "coreBytes": 164421,
   "changes": "Counted first and second word transitions from filtered, deduplicated source phrases; retained frequent contexts and a strong human-query continuation; no raw sessions retained",
   "sources": [
     {
@@ -35,7 +35,7 @@
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
       "revision": "5ff856feb3c1eca84f942b4fe82afc44d80357bdbc541a88de7adac413072ca0",
       "authors": "Patrick Lewis, Yuxiang Wu, Linqing Liu, Pasquale Minervini, Heinrich K\u00fcttler, Aleksandra Piktus, Pontus Stenetorp, and Sebastian Riedel",
-      "indexSha256": "4e3c848dee57846af675d2c5ad6179a1389bc18dfb8e7c58ccbb51764d2c92e2"
+      "indexSha256": "9be66f9fbf17777152bac403edb35e911cb9718340aed208445df820e43e78b1"
     },
     {
       "name": "large",

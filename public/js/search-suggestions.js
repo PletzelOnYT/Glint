@@ -310,6 +310,8 @@ document.addEventListener('DOMContentLoaded', () => {
     for (const input of controls) {
       popups.get(input).hidden = true;
       input.setAttribute('aria-expanded', 'false');
+      input.parentElement.classList.remove('suggestions-open');
+      input.parentElement.style.setProperty('--suggestions-extent', '0px');
     }
     activeInput = null;
     rows = [];
@@ -433,16 +435,26 @@ document.addEventListener('DOMContentLoaded', () => {
       item.dataset.navigation = String(Boolean(row.navigation));
     }
     const label = copy.firstElementChild;
-    let text = row.tail?.display || row.title || row.text;
+    let text = row.title || row.text;
     const highlight = query.toLowerCase();
-    let tailPrefix = row.tail?.prefix || '';
-    let tail = Boolean(row.tail);
+    let tailPrefix = '';
+    let tail = false;
+    const available = Math.max(100, (popups.get(activeInput)?.clientWidth ||
+      activeInput?.parentElement?.clientWidth || 400) - 86);
+    if (row.tail?.kind === 'contextual' && row.tail.display &&
+        row.text.endsWith(row.tail.display) &&
+        row.tail.display.toLowerCase().startsWith(row.tail.prefix.toLowerCase()) &&
+        measure.measureText(row.text).width > available - 12 &&
+        measure.measureText(row.text).width - measure.measureText(row.tail.display).width > 24) {
+      text = row.tail.display;
+      tailPrefix = row.tail.prefix;
+      tail = true;
+    }
     if (!tail && !row.title && row.type !== 'search-action' &&
-        (row.type === 'ai' || row.type === 'search' || row.type === 'knowledge') && query.length >= 24 &&
+        (row.type === 'ai' || row.type === 'search' || row.type === 'knowledge') &&
+        query.trim().split(/\s+/).length >= 3 &&
         row.text.toLowerCase().startsWith(highlight) && row.text.length > query.length) {
-      const available = Math.max(100, (popups.get(activeInput)?.clientWidth ||
-        activeInput?.parentElement?.clientWidth || 400) - 86);
-      if (measure.measureText(row.text).width > available) {
+      if (measure.measureText(row.text).width > available + 12) {
         const words = query.trimEnd().split(/\s+/);
         let prefix = words.slice(-3).join(' ');
         const completion = row.text.slice(query.length);
@@ -511,6 +523,9 @@ document.addEventListener('DOMContentLoaded', () => {
     for (const item of existing.values()) item.remove();
     const visible = rows.length > 0;
     if (popup.hidden === visible) popup.hidden = !visible;
+    input.parentElement.style.setProperty('--suggestions-extent',
+      visible ? `${popup.scrollHeight}px` : '0px');
+    input.parentElement.classList.toggle('suggestions-open', visible);
     if (input.getAttribute('aria-expanded') !== String(visible)) input.setAttribute('aria-expanded', String(visible));
   }
 
@@ -577,6 +592,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (activeInput && activeInput !== input) {
       popups.get(activeInput).hidden = true;
       activeInput.setAttribute('aria-expanded', 'false');
+      activeInput.parentElement.classList.remove('suggestions-open');
+      activeInput.parentElement.style.setProperty('--suggestions-extent', '0px');
       rows = [];
       selectedKey = null;
     }

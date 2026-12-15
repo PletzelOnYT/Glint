@@ -4,6 +4,27 @@
     {
       "releaseDate": "2026-12-15",
       "added": [
+        "Expand the licensed PAQ-L1 question index by 2,498,634 distinct training phrases while keeping its validation and independent test buckets unchanged.",
+        "Add a reproducible 500,000-case development stress sampler spanning PAQ questions, human search queries, and older synthetic queries."
+      ],
+      "improvements": [
+        "Fine-tune the local 9.6-million-parameter next-word model for two accepted epochs on the larger question corpus and retain the improved quantized checkpoint.",
+        "Rebuild counted prefix heads from 10,563,978 source rows so common completed-word inputs show more useful next-word options.",
+        "Use contextual phrase evidence and neural scores to compose conservative long-query completions while preserving full selection text and stable popup rows.",
+        "Animate the existing address and New Tab search wrappers as one continuous, theme-matched autocomplete surface while keeping their original inputs and selection indicators."
+      ],
+      "bugFixes": [
+        "Stop appending unrelated product and place tails to long questions and avoid filling long-query dropdowns with unsupported continuations.",
+        "Remove the separate dropdown border and translucent dark overlay that made autocomplete look like a second search bar.",
+        "Draw each search component's rounded outline as one surface so its corners and side borders remain continuous while autocomplete opens and closes."
+      ],
+      "version": "2.14.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-15",
+      "added": [
         "Integrate MiniSearch as Glint's default search engine for new profiles, with native glint://search tabs for address-bar and New Tab searches.",
         "Bundle the MiniSearch client and connect its web and image search to a private SearXNG-backed service through Glint's existing port.",
         "Offer MiniSearch's browser-side AI responses, citations, follow-up conversations, model choice, local history, preferences, analytics, and result caching in the integrated page."

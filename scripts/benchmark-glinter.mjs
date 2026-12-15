@@ -118,7 +118,7 @@ async function benchmark(label, withNgrams) {
 
 if (process.argv.includes('--probe')) {
   const predict = await predictor(true);
-  for (const input of ['g', 'a', 'javas', 'computer s', 'how to beco', 'how to lern pythn', 'wether', 'wethr', 'weatehr',
+  for (const input of ['g', 'a', 'h', 'ho', 'how', 'app', 'califor', 'how ', 'what ', 'javas', 'computer s', 'how to beco', 'how to lern pythn', 'wether', 'wethr', 'weatehr',
     'wheather', 'githb', 'minecarft', 'youtbe', 'resturants near me', 'what is the int',
     'best gaming', 'why is the sky', 'how do computers', 'weather r', '1 gallon', 'guitar c']) {
     const result = await predict(input);
@@ -129,6 +129,16 @@ if (process.argv.includes('--probe')) {
     ['how do computers',['work','use','affect','calculate']]]) {
     const expression = `(() => { const context=neuralContext(${JSON.stringify(query.split(' '))}); return ${JSON.stringify(choices)}.map(word => [word,neuralWordScore(context,word)]); })()`;
     console.log(query, JSON.stringify(predict.debug(expression)));
+  }
+  console.log('tail probe', JSON.stringify(await predict.debug(
+    'contextualTails("how to improve performance on an old laptop")')));
+  console.log('generated heads', JSON.stringify(predict.debug(
+    'headCandidates("how ").slice(0, 5).map(head => [head, generatedSuggestions(head + " ").slice(0, 3)])')));
+  for (const input of ['how to find cheap flights to new york',
+    'best places to visit in new york', 'how to protect your computer from malware',
+    'why is the sky blue at sunset', 'what are the benefits of drinking green tea']) {
+    console.log('tail', input, JSON.stringify(await predict.debug(
+      `contextualTails(${JSON.stringify(input)})`)));
   }
 } else {
   if (!process.argv.includes('--ngram-only')) await benchmark('neural fallback', false);
