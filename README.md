@@ -1,9 +1,16 @@
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/images/favicon.png">
-    <source media="(prefers-color-scheme: light)" srcset="public/images/logo.png">
-    <img src="public/images/logo.png" alt="Glint logo" width="112" height="112">
-  </picture>
+  <img
+    src="https://raw.githubusercontent.com/PletzelOnYT/Glint/main/public/images/logo-light.png#gh-dark-mode-only"
+    alt="Glint logo"
+    width="112"
+    height="112"
+  >
+  <img
+    src="https://raw.githubusercontent.com/PletzelOnYT/Glint/main/public/images/logo.png#gh-light-mode-only"
+    alt="Glint logo"
+    width="112"
+    height="112"
+  >
   <h1>Glint</h1>
   <p>A self-hosted, browser-style web app powered by Scramjet, with tabs, customizable search, and built-in settings.</p>
 </div>
