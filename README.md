@@ -1,6 +1,6 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/images/logo-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset="public/images/favicon.png">
     <source media="(prefers-color-scheme: light)" srcset="public/images/logo.png">
     <img src="public/images/logo.png" alt="Glint logo" width="112" height="112">
   </picture>

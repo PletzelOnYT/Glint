@@ -130,7 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const keyOf = row => row.type === 'search-action' ? 'action' :
     `${row.type === 'history' || row.type === 'internal' ? row.type : 'search'}:${row.text.toLowerCase()}`;
   const internalLogo = () => document.documentElement.dataset.theme === 'light'
-    ? '/images/logo.png' : '/images/logo-light.png';
+    ? '/images/logo.png' : '/images/favicon.png';
   const activeEngineName = () => {
     const engines = window.glintSearchEngines;
     return engines?.get?.(engines.getDefaultId?.())?.name || 'Search';

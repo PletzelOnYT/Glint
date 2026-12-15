@@ -9,7 +9,6 @@ const STATIC_ASSETS = [
   '/css/styles.css',
   '/css/settings.css',
   '/images/logo.png',
-  '/images/logo-light.png',
   '/images/favicon.png',
   '/images/search-engines/google.ico',
   '/images/search-engines/bing.ico',
