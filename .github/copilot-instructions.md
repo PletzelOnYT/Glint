@@ -85,6 +85,17 @@ preserving the user's exact typed text. Glint's development server reuses port
 
 # MiniSearch Glint Server AI
 
+MiniSearch's vendored source and private backend image are pinned to the
+release recorded in `vendor/MiniSearch/upstream-version.json`; this is separate
+from Glint's Semantic Versioning. For upstream updates, use
+`scripts/minisearch_updater.py` and the protected three-way merge described in
+`docs/minisearch-updates.md`. Never replace the vendored tree wholesale or
+discard Glint changes in AI Processing Location, the Glint Server key UI,
+theme, navigation, or result integration. Review upstream release notes,
+client/server compatibility, the Docker image digest, licensing, and the
+updater's conflict report. Keep update PRs draft until real search and UI
+checks pass. New MiniSearch releases alone do not bump Glint's version.
+
 MiniSearch's optional Glint Server processing location is separate from
 Glinter autocomplete. It sends AI prompts and search-result context to Glint's
 host only after the user selects it and authenticates. Preserve MiniSearch's

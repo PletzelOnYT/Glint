@@ -166,6 +166,12 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   if (newTabButton) newTabButton.addEventListener('click', window.createNewTab);
+  document.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() !== 't' || !(event.ctrlKey || event.metaKey) ||
+        event.altKey || event.shiftKey || event.defaultPrevented) return;
+    event.preventDefault();
+    window.createNewTab();
+  });
   document.querySelectorAll('.tab').forEach(window.initializeTab);
   window.initNavigationControls();
   restoreTabs();

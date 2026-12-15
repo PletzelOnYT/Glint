@@ -21,6 +21,10 @@ npm run ai:status
 
 `ai:generate-key` prints a random `glint_ai_...` key **once**. Save it in a password manager and give it privately to the intended user. The server stores an HMAC verifier, never the plaintext key. `ai:list-keys` lists IDs, status, and today's usage; it cannot recover key values. Generate a new key and revoke the old ID to rotate access. Revocation invalidates active sessions immediately. `npm run ai:generate-key -- 250` creates a key with a 250-request daily limit. `GLINT_AI_DAILY_LIMIT` changes the default for newly generated keys; the default is **100**.
 
+MiniSearch upstream releases are tracked separately and prepared through a
+[draft PR update workflow](minisearch-updates.md). Updating the vendored client
+does not replace this backend, its private credentials, or its model cache.
+
 In MiniSearch, enable **AI Response**, choose **Glint Server** under **AI Processing Location**, enter the key, and press **Connect**. The backend must confirm before the UI shows “Connected to Glint Server.” The key is exchanged for an HttpOnly, SameSite session cookie. The original key is cleared from the input and is not put in localStorage. Hosted instances should use HTTPS. Secure cookies are set for HTTPS origins. The server checks the request origin on state-changing requests; production connections through plain HTTP are rejected except on localhost.
 
 ## Quotas and privacy

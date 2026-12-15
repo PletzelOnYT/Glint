@@ -17,7 +17,7 @@ function createTabElement(tabId, tabData) {
   return newTabElement;
 }
 
-function createNewTab() {
+function createNewTab(options = {}) {
   const tabs = window.tabs || {};
   const tabCounter = window.tabCounter || 1;
   const tabId = `tab-${tabCounter}`;
@@ -46,6 +46,15 @@ function createNewTab() {
 
   window.setActiveTab(tabId);
   window.updateTabDividers(reducedMotion ? null : newTabElement);
+
+  if (options.focusAddressBar !== false) {
+    requestAnimationFrame(() => {
+      if (window.activeTabId !== tabId || !tabs[tabId]?.isNewTab) return;
+      const addressBar = document.querySelector('.address-bar-input');
+      addressBar?.focus();
+      addressBar?.setSelectionRange(0, 0);
+    });
+  }
 
   if (!reducedMotion) {
     void newTabElement.offsetWidth;

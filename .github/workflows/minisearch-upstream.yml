@@ -1,0 +1,175 @@
+name: MiniSearch upstream updates
+
+on:
+  schedule:
+    # Poll every six hours so security releases are picked up promptly.
+    # Routine releases are collected into the Sunday update PR.
+    - cron: '17 2,8,14,20 * * *'
+  workflow_dispatch:
+    inputs:
+      prepare_now:
+        description: Prepare the latest release even outside the weekly window
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: minisearch-upstream-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - name: Check official releases
+        id: release
+        run: |
+          python3 scripts/minisearch_updater.py check --report /tmp/minisearch-state.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json,os,datetime
+          state=json.load(open('/tmp/minisearch-state.json'))
+          pending=state['pendingUpdates']
+          latest=pending[-1] if pending else None
+          # A still-open update PR already targeting this release needs no
+          # duplicate candidate or second Glint version bump.
+          if latest:
+            import subprocess
+            branch='automation/minisearch-update'
+            try:
+              pr=subprocess.check_output(['gh','pr','list','--head',branch,'--state','open','--json','number'],text=True)
+              if not json.loads(pr):
+                raise ValueError('No open update PR')
+              subprocess.run(['git','fetch','origin',branch],check=True,capture_output=True)
+              branch_manifest=subprocess.check_output(['git','show',f'FETCH_HEAD:vendor/MiniSearch/upstream-version.json'])
+              prepared=json.loads(branch_manifest)['integratedRelease']
+              from datetime import date
+              if date.fromisoformat(prepared.replace('.','-')) >= date.fromisoformat(latest['tag'].replace('.','-')):
+                pending=[]; latest=None
+            except (subprocess.CalledProcessError,KeyError,ValueError):
+              pass
+          weekly=datetime.datetime.now(datetime.timezone.utc).weekday()==6
+          urgent=any(item['priority'] in ('security','important') for item in pending)
+          prepare=bool(latest and (weekly or urgent or os.environ.get('PREPARE_NOW')=='true'))
+          print(f"pending={'true' if pending else 'false'}")
+          print(f"prepare={'true' if prepare else 'false'}")
+          print(f"tag={latest['tag'] if latest else ''}")
+          print(f"security={'true' if any(item['priority']=='security' for item in pending) else 'false'}")
+          PY
+        env:
+          PREPARE_NOW: ${{ inputs.prepare_now }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Stop when current
+        if: steps.release.outputs.pending != 'true'
+        run: echo 'MiniSearch is current; no update needed.'
+      - name: Prepare protected upstream merge
+        if: steps.release.outputs.prepare == 'true'
+        run: |
+          python3 scripts/minisearch_updater.py prepare --tag "${{ steps.release.outputs.tag }}" --report /tmp/minisearch-changes.json
+          python3 - <<'PY'
+          import json,datetime
+          tag=json.load(open('/tmp/minisearch-changes.json'))['release']['tag']
+          note={'releaseDate':datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
+                'added':[], 'improvements':[f'Integrate MiniSearch upstream release {tag} with protected Glint customizations.'],
+                'bugFixes':[]}
+          json.dump(note,open('/tmp/minisearch-version-notes.json','w'))
+          PY
+          npm run release:update -- patch /tmp/minisearch-version-notes.json
+      - name: Install and validate update
+        if: steps.release.outputs.prepare == 'true'
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          npm ci --prefix vendor/MiniSearch --ignore-scripts --no-audit --no-fund
+          npm run test:version
+          npm run test:ai
+          npm run test:suggestions
+          python3 -m unittest discover -s tests -p 'test_minisearch_updater.py'
+          (cd vendor/MiniSearch && ./node_modules/.bin/vitest run \
+            client/components/Pages/Main/Menu/AISettings/components/GlintServerSettings.test.tsx \
+            client/components/Pages/Main/Menu/AISettings/components/OpenAISettings.test.tsx \
+            client/modules/textGenerationWithInternalApi.test.ts \
+            client/components/Pages/Main/MainPage.test.tsx)
+          npm run build:minisearch
+          npm run build
+          docker compose config --quiet
+          docker compose up -d --build
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8081/ >/dev/null && \
+               curl -fsS http://127.0.0.1:8081/minisearch/ >/dev/null; then break; fi
+            sleep 5
+          done
+          curl -fsS http://127.0.0.1:8081/
+          curl -fsS http://127.0.0.1:8081/minisearch/ >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' -H 'Origin: http://localhost:8081' \
+            -d '{"messages":[{"role":"user","content":"hello"}]}' \
+            http://127.0.0.1:8081/glint-ai/inference)" = '401'
+          (cd vendor/MiniSearch && npx playwright install --with-deps chromium)
+          node scripts/smoke-new-tab.mjs
+      - name: Capture candidate diff
+        if: steps.release.outputs.pending == 'true'
+        run: |
+          git add -N vendor/MiniSearch public/minisearch public/version.json public/changelog.json package.json README.md docker-compose.yml || true
+          git diff --binary > /tmp/minisearch-candidate.patch
+      - name: Publish one update branch and draft PR
+        if: success() && steps.release.outputs.pending == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git
+          branch=automation/minisearch-update
+          existing=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            git fetch origin "$branch"
+            git worktree add -B "$branch" /tmp/glint-publish "origin/$branch"
+            cd /tmp/glint-publish
+            git merge --no-edit origin/main
+          else
+            if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1; then
+              git push origin --delete "$branch"
+            fi
+            git worktree add -B "$branch" /tmp/glint-publish origin/main
+            cd /tmp/glint-publish
+          fi
+          # The release preparation happened on the original checkout. Reapply
+          # its reviewed diff to the bot branch without replacing unrelated work.
+          git apply --binary /tmp/minisearch-candidate.patch
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "Prepare MiniSearch ${{ steps.release.outputs.tag }} upstream update"
+          git push origin "$branch"
+          if [ "${{ steps.release.outputs.prepare }}" = 'true' ]; then
+            python3 scripts/minisearch_pr_body.py /tmp/minisearch-changes.json > /tmp/minisearch-pr.md
+            title="Update MiniSearch to ${{ steps.release.outputs.tag }}"
+            if [ "${{ steps.release.outputs.security }}" = 'true' ]; then title="[Security review] $title"; fi
+            if [ -n "$existing" ]; then
+              gh pr edit "$existing" --title "$title" --body-file /tmp/minisearch-pr.md
+            else
+              gh pr create --draft --base main --head "$branch" --title "$title" --body-file /tmp/minisearch-pr.md
+            fi
+          fi
+      - name: Report blocked update
+        if: failure() && steps.release.outputs.pending == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title='MiniSearch upstream update blocked'
+          issue=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')
+          printf 'MiniSearch release %s could not be safely prepared or tested. Review the failed workflow: %s/%s/actions/runs/%s\n\nThe deployed version remains unchanged.\n' \
+            '${{ steps.release.outputs.tag }}' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > /tmp/minisearch-issue.md
+          if [ -n "$issue" ]; then gh issue comment "$issue" --body-file /tmp/minisearch-issue.md;
+          else gh issue create --title "$title" --body-file /tmp/minisearch-issue.md; fi

@@ -2,7 +2,8 @@
 
 This directory contains the MiniSearch source from
 [felladrin/MiniSearch](https://github.com/felladrin/MiniSearch), pinned to
-commit `18b05b260cb756b13d91dd421fd18596cc639677` (2026-12-15).
+the release and commit recorded in [`upstream-version.json`](upstream-version.json).
+`.source-commit` mirrors the pinned commit for source verification.
 The original project name and Apache 2.0 license are preserved in
 `package.json` and `license.txt`. MiniSearch and its contributors retain credit
 for the original code. This source copy is included so the browser client can
@@ -35,4 +36,6 @@ MiniSearch's `/inference` option remains routed to its original backend.
 
 Rebuild the client after source updates with `npm run build:minisearch` from
 Glint's root. Review MiniSearch's own changelog and dependency licenses before
-updating the pinned source or backend image.
+updating the pinned source or backend image. The
+[upstream update guide](../../docs/minisearch-updates.md) documents the protected
+three-way merge, scheduled update workflow, review gates, and manual checks.

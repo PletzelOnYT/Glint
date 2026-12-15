@@ -16,7 +16,7 @@
     if (!['http:', 'https:'].includes(destination.protocol) ||
         destination.origin === window.location.origin) return;
     event.preventDefault();
-    const tabId = window.createNewTab?.();
+    const tabId = window.createNewTab?.({ focusAddressBar: false });
     if (tabId) window.navigateTo?.(destination.href, tabId);
   }
 

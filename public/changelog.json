@@ -4,6 +4,21 @@
     {
       "releaseDate": "2026-12-15",
       "added": [
+        "Add scheduled MiniSearch release detection and a protected three-way updater that prepares a single reviewed draft pull request with pinned source and backend image metadata.",
+        "Track MiniSearch's integrated release, upstream commit, detected release, pending updates, and integration status independently from Glint's version."
+      ],
+      "improvements": [
+        "Focus the existing top address bar after opening a blank tab with the plus button or Ctrl/Cmd+T, while allowing link-opened tabs to avoid stealing focus.",
+        "Add MiniSearch update and Glint Server integration guidance, plus regression checks for the key settings interface and updater conflicts."
+      ],
+      "bugFixes": [],
+      "version": "2.16.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-15",
+      "added": [
         "Add an opt-in Glint Server AI Processing Location to MiniSearch while retaining browser, remote API, AI Horde, and upstream internal choices.",
         "Run a pinned, quantized Qwen2.5-0.5B-Instruct model on the Glint host with a cached download and CPU fallback through node-llama-cpp.",
         "Add owner CLI commands for random AI access keys, key listing and revocation, and service status, backed by private SQLite credentials and independent UTC daily quotas."
