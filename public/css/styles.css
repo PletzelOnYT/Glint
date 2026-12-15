@@ -1442,11 +1442,15 @@ body.dragging {
   isolation: isolate;
   --suggestions-extent: 0px;
 }
-.address-bar-container { --suggestion-surface: var(--bg-card); }
+.address-bar-container {
+  --suggestion-surface: var(--bg-card);
+  --suggestion-inner-radius: 19px;
+}
 .address-bar-container:hover,
 .address-bar-container:focus-within { --suggestion-surface: var(--bg-card-hover); }
 .search-bar {
   --suggestion-surface: var(--bg-card);
+  --suggestion-inner-radius: 13px;
   border-color: transparent;
   transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -1507,6 +1511,7 @@ body.dragging {
   max-height: var(--suggestions-extent);
   overflow: hidden;
   border: 0;
+  border-radius: 0 0 var(--suggestion-inner-radius) var(--suggestion-inner-radius);
   background: transparent;
   box-shadow: none;
   color: var(--text-primary);
@@ -1518,7 +1523,6 @@ body.dragging {
      the matching inner curve at the bottom. */
   left: 1px;
   right: 1px;
-  border-radius: 0 0 19px 19px;
 }
 .glint-suggestion {
   position: relative;
@@ -1544,14 +1548,14 @@ body.dragging {
   background: var(--accent);
   content: '';
 }
-.address-bar-container .glint-suggestion:last-child:is(.selected, .default)::before {
+.glint-suggestion:last-child:is(.selected, .default)::before {
   /* Continue the inner selection edge through the popup's bottom padding so
-     it bends with the 19px inner corner instead of ending as a square bar. */
+     it bends with that input's inner corner instead of ending as a square bar. */
   bottom: -8px;
-  width: 19px;
+  width: var(--suggestion-inner-radius);
   background: none;
   border-left: 3px solid var(--accent);
-  border-bottom-left-radius: 19px;
+  border-bottom-left-radius: var(--suggestion-inner-radius);
 }
 .glint-suggestion-icon { display: grid; place-items: center; flex: 0 0 20px; width: 20px; color: var(--text-secondary); font-size: 19px; }
 .glint-suggestion-icon img { width: 16px; height: 16px; object-fit: contain; }

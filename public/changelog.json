@@ -6,6 +6,17 @@
       "added": [],
       "improvements": [],
       "bugFixes": [
+        "Match the New Tab search suggestion popup's inner corner and selected-row edge to the already-fixed address bar, keeping its light indicator inside the outer outline in both themes and responsive widths."
+      ],
+      "version": "2.14.3",
+      "releaseChannel": "Development",
+      "updateType": "patch"
+    },
+    {
+      "releaseDate": "2026-12-15",
+      "added": [],
+      "improvements": [],
+      "bugFixes": [
         "Inset the address-bar suggestion popup inside its border and curve the selected suggestion's left indicator through the bottom-left corner, eliminating the protruding light line in light and dark themes."
       ],
       "version": "2.14.2",
