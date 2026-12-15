@@ -1,7 +1,7 @@
 const GLINT_SUGGESTION_PREFS = 'glint_suggestion_preferences';
 const GLINT_SEARCH_HISTORY = 'glint_search_history';
 const GLINT_VISIT_HISTORY = 'glint_visit_history';
-const DEFAULT_SUGGESTION_PREFS = { ai: true, searches: true, history: true };
+const DEFAULT_SUGGESTION_PREFS = { ai: true, searches: true, history: true, web: false };
 const GLINT_INTERNAL_SUGGESTIONS = [
   ['glint://settings', 'Settings'], ['glint://settings/appearance', 'Appearance'],
   ['glint://settings/search', 'Search engine'], ['glint://settings/searchEngines', 'Manage search engines'],
@@ -54,7 +54,9 @@ function removeSuggestion(item) {
 }
 function suggestionCandidates(input) {
   const q = input.toLowerCase(), pref = getSuggestionPreferences(), results = [];
-  const add = item => { if (item.text.toLowerCase().includes(q)) results.push(item); };
+  const add = item => {
+    if (item.text.toLowerCase().includes(q) && !window.glintSuggestionGuardrails?.unsafe(item.text)) results.push(item);
+  };
   if (pref.history) {
     for (const item of (Array.isArray(readSuggestionJson(GLINT_VISIT_HISTORY, [])) ? readSuggestionJson(GLINT_VISIT_HISTORY, []) : [])) {
       const extracted = window.glintSearchEngines?.extractQuery(item.text);
@@ -103,6 +105,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const controls = [document.querySelector('.address-bar-input'), document.querySelector('.main-search-input')].filter(Boolean);
   const popups = new Map();
   const predictionCache = new Map(), pendingQueries = new Map();
+  const measure = document.createElement('canvas').getContext('2d');
+  measure.font = '13px Arial';
   const searchIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
   const historyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
   const keyOf = row => row.type === 'search-action' ? 'action' : row.text.toLowerCase();
@@ -160,6 +164,9 @@ document.addEventListener('DOMContentLoaded', () => {
     input.setAttribute('autocomplete', 'off');
     input.parentElement.append(popup);
     popups.set(input, popup);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
+      if (activeInput === input && !popup.hidden) render(input);
+    }).observe(popup);
     input.addEventListener('compositionstart', () => { composing = true; });
     input.addEventListener('pointerdown', () => {
       if (activeInput === input && selectedKey) acceptTemporary(input);
@@ -238,6 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function close(restore = true) {
     clearTimeout(timer);
     requestId++;
+    worker?.postMessage({ type:'stop-online' });
     if (restore) restoreInput(activeInput);
     for (const input of controls) {
       popups.get(input).hidden = true;
@@ -252,7 +260,8 @@ document.addEventListener('DOMContentLoaded', () => {
     close(false);
     input.value = row.text;
     window.handleSearch(row.destinationUrl || row.text, window.activeTabId || 'newtab');
-    if (row.type === 'search' || row.type === 'ai' || row.type === 'tail' || row.type === 'search-action') {
+    if (row.type === 'search' || row.type === 'ai' || row.type === 'tail' ||
+        row.type === 'knowledge' || row.type === 'search-action') {
       window.glintSuggestions.recordSearch(row.text);
     }
   }
@@ -325,20 +334,41 @@ document.addEventListener('DOMContentLoaded', () => {
       item.dataset.favicon = row.favicon || '';
     }
     const label = copy.firstElementChild;
-    const text = row.tail?.display || row.title || row.text;
+    let text = row.tail?.display || row.title || row.text;
     const highlight = query.toLowerCase();
-    const tailPrefix = row.tail?.prefix || '';
+    let tailPrefix = row.tail?.prefix || '';
+    let tail = Boolean(row.tail);
+    if (!tail && !row.title && row.type !== 'search-action' &&
+        (row.type === 'ai' || row.type === 'search' || row.type === 'knowledge') && query.length >= 24 &&
+        row.text.toLowerCase().startsWith(highlight) && row.text.length > query.length) {
+      const available = Math.max(100, (popups.get(activeInput)?.clientWidth ||
+        activeInput?.parentElement?.clientWidth || 400) - 86);
+      if (measure.measureText(row.text).width > available) {
+        const words = query.trimEnd().split(/\s+/);
+        let prefix = words.slice(-3).join(' ');
+        const completion = row.text.slice(query.length);
+        while (prefix.includes(' ') && measure.measureText(`... ${prefix}${completion}`).width > available) {
+          prefix = prefix.slice(prefix.indexOf(' ') + 1);
+        }
+        if (prefix && prefix.length < query.length) {
+          tailPrefix = prefix;
+          text = `${prefix}${completion}`;
+          tail = true;
+        }
+      }
+    }
     if (item.dataset.label !== text || item.dataset.highlight !== highlight ||
         item.dataset.tailPrefix !== tailPrefix) {
-      if (row.tail && text.toLowerCase().startsWith(tailPrefix.toLowerCase())) {
+      if (tail && text.toLowerCase().startsWith(tailPrefix.toLowerCase())) {
         const ellipsis = document.createElement('span');
         ellipsis.className = 'glint-tail-ellipsis';
-        ellipsis.textContent = '…';
+        ellipsis.textContent = '... ';
         const prefix = document.createElement('span');
         prefix.className = 'glint-tail-prefix';
         prefix.textContent = text.slice(0, tailPrefix.length);
         const completion = document.createElement('strong');
-        completion.textContent = text.slice(tailPrefix.length).trimStart();
+        const suffix = text.slice(tailPrefix.length);
+        completion.textContent = suffix.startsWith(' ') ? suffix : ` ${suffix}`;
         label.replaceChildren(ellipsis, prefix, completion);
         item.setAttribute('aria-label', row.text);
       } else {
@@ -356,9 +386,10 @@ document.addEventListener('DOMContentLoaded', () => {
       item.dataset.tailPrefix = tailPrefix;
     }
     let secondary = copy.querySelector('small');
-    if (row.title) {
+    if (row.title || row.sourceLabel) {
       if (!secondary) { secondary = document.createElement('small'); copy.append(secondary); }
-      if (secondary.textContent !== row.text) secondary.textContent = row.text;
+      const secondaryText = row.sourceLabel || row.text;
+      if (secondary.textContent !== secondaryText) secondary.textContent = secondaryText;
     } else secondary?.remove();
     const chosen = selectedKey === item.dataset.key;
     if (item.classList.contains('selected') !== chosen) item.classList.toggle('selected', chosen);
@@ -383,23 +414,28 @@ document.addEventListener('DOMContentLoaded', () => {
     if (input.getAttribute('aria-expanded') !== String(visible)) input.setAttribute('aria-expanded', String(visible));
   }
 
-  function mergeRows(query, predictions, tails = {}) {
+  function mergeRows(query, predictions, tails = {}, knowledge = {}) {
     const seen = new Set();
     const selectedRow = rows.find(row => keyOf(row) === selectedKey);
     const next = [];
     const add = row => {
       const key = keyOf(row);
+      if (row.type !== 'search-action' && (window.glintSuggestionGuardrails?.unsafe(row.text) ||
+          ((row.type === 'ai' || row.type === 'tail' || row.type === 'knowledge') &&
+           !window.glintSuggestionGuardrails?.meaningful(row.text)))) return;
       if (next.length < 8 && !seen.has(key)) { next.push(row); seen.add(key); }
     };
     add({ text: query, type: 'search-action' });
     for (const row of window.glintSuggestions.candidates(query)) add(row);
     if (selectedRow && selectedRow.type !== 'search-action') add(selectedRow);
     const predicted = predictions === null
-      ? rows.filter(row => row.type === 'ai' && row.text.toLowerCase().startsWith(query.toLowerCase()))
-      : predictions.map(text => ({ text, type: tails?.[text] ? 'tail' : 'ai', tail:tails?.[text] }));
+      ? rows.filter(row => (row.type === 'ai' || row.type === 'knowledge') &&
+          row.text.toLowerCase().startsWith(query.toLowerCase()))
+      : predictions.map(text => ({ text, type: knowledge?.[text] ? 'knowledge' : tails?.[text] ? 'tail' : 'ai',
+        tail:tails?.[text], sourceLabel:knowledge?.[text] ? 'Wikipedia' : undefined }));
     // Keep existing matching predictions in place when a new worker result arrives.
     if (predictions !== null) {
-      const retained = rows.filter(row => (row.type === 'ai' || row.type === 'tail') &&
+      const retained = rows.filter(row => (row.type === 'ai' || row.type === 'tail' || row.type === 'knowledge') &&
         predicted.some(item => item.text === row.text));
       for (const row of retained) add(row);
     }
@@ -413,15 +449,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (worker) return worker;
     worker = new Worker('/js/search-suggestions-worker.js');
     worker.onmessage = ({ data }) => {
+      if (data.online && !getSuggestionPreferences().web) return;
       const predictedQuery = pendingQueries.get(data.id);
       if (!data.partial) pendingQueries.delete(data.id);
       if (predictedQuery && !data.error && !data.partial) {
         predictionCache.delete(predictedQuery);
-        predictionCache.set(predictedQuery, { suggestions:data.suggestions, tails:data.tails || {} });
+        predictionCache.set(predictedQuery, { suggestions:data.suggestions, tails:data.tails || {},
+          knowledge:data.knowledge || {} });
         if (predictionCache.size > 100) predictionCache.delete(predictionCache.keys().next().value);
       }
       if (data.id !== requestId || !activeInput || !getSuggestionPreferences().ai) return;
-      mergeRows(userText.trimStart().replace(/\s+/g, ' '), data.suggestions, data.tails);
+      mergeRows(userText.trimStart().replace(/\s+/g, ' '), data.suggestions, data.tails, data.knowledge);
       render(activeInput);
     };
     return worker;
@@ -440,13 +478,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const query = userText.trimStart().replace(/\s+/g, ' ');
     if (!query.trim()) { close(); return; }
     const cached = predictionCache.get(query.toLowerCase());
-    mergeRows(query, cached?.suggestions || null, cached?.tails);
+    mergeRows(query, cached?.suggestions || null, cached?.tails, cached?.knowledge);
     render(input);
-    if (!getSuggestionPreferences().ai || cached || /^\w+:\/\//.test(query)) return;
+    if (!getSuggestionPreferences().ai || /^\w+:\/\//.test(query) ||
+        (cached && (!getSuggestionPreferences().web || Object.keys(cached.knowledge || {}).length))) return;
     timer = setTimeout(() => {
       ensureWorker();
       pendingQueries.set(id, query.toLowerCase());
-      worker.postMessage({ id, input: query });
+      worker.postMessage({ id, input: query, online:getSuggestionPreferences().web });
     }, query.endsWith(' ') ? 0 : 80);
   }
 
@@ -463,6 +502,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }, 2000);
 
   window.addEventListener('glint:suggestion-preferences', () => {
+    predictionCache.clear();
+    if (!getSuggestionPreferences().web) {
+      worker?.postMessage({ type:'stop-online' });
+      if (activeInput && rows.some(row => row.type === 'knowledge')) {
+        rows = rows.filter(row => row.type !== 'knowledge');
+        render(activeInput);
+      }
+    }
     if (!getSuggestionPreferences().ai) {
       clearTimeout(timer);
       requestId++;

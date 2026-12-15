@@ -28,6 +28,7 @@ const fixture = JSON.parse(read(`tests/fixtures/glinter-quality-${process.argv.i
 async function predictor(withNgrams) {
   const messages = [];
   const sandbox = vm.createContext({
+    importScripts: () => vm.runInContext(read('public/js/suggestion-guardrails.js').toString(), sandbox),
     self: { postMessage: message => messages.push(message) },
     fetch: async (url, options = {}) => {
       if (url.endsWith('glinter-ngrams.bin.gz')) return withNgrams ? new Response(compressed) : { ok: false };

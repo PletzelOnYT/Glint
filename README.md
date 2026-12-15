@@ -6,7 +6,7 @@
 
 <!-- glint-release:start -->
 <p align="center">
-  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.10.0-blue" alt="Version 2.10.0"></a>
+  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.11.0-blue" alt="Version 2.11.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License AGPL-3.0"></a>
   <a href="public/version.json"><img src="https://img.shields.io/badge/status-Development-orange" alt="Development status"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Node.js-%3E%3D22.12.0-339933" alt="Node.js 22.12.0 or newer"></a>
@@ -19,7 +19,7 @@
   <a href="public/version.json">Version metadata</a>
 </p>
 
-Glint runs inside your existing browser and uses a Node.js server. The current version is **2.10.0**, on the **Development** channel, with build identifier **`2.10.0-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
+Glint runs inside your existing browser and uses a Node.js server. The current version is **2.11.0**, on the **Development** channel, with build identifier **`2.11.0-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
 
 <!-- glint-release:end -->
 
@@ -33,6 +33,7 @@ Glint runs inside your existing browser and uses a Node.js server. The current v
 - **Open-source information:** view project attribution, dependency versions, license links, and bundled license texts.
 - **Release notes and update checks:** read the local structured changelog and manually check GitHub Releases. The checker distinguishes the installed build from published releases; it does not install updates automatically.
 - **Local search suggestions:** saved searches, decoded search history, visited pages, internal pages, and Glinter's local completion and spelling models. Glinter indexes about 8.33 million distinct phrases, including filtered human searches and generated questions across many subjects, and uses a trained next-word ranker to form some new completions. A compact prefix table supplies common next-word suggestions while larger models load. Contextual tail suggestions shorten related searches with an ellipsis while keeping their full search text for selection. Suggestions leave typed text untouched until selected with the keyboard or clicked; Right Arrow accepts a selected result for further editing. The dropdown updates rows in place and has separate privacy controls. [Model details](docs/search-suggestions-model.md) · [Dataset and training pipeline](docs/glinter-datasets.md).
+- **Suggestion safety and optional public knowledge:** local context rules screen suggested text from every source without changing what you type. An off-by-default Search setting can send a sparse query to Wikipedia's public API after a pause and add relevant article titles. Local suggestions appear first; browsing history is never sent. This is a limited retrieval source, not a general web crawler or a conversational AI.
 - **Proxy engine:** Scramjet with Epoxy transport and a Wisp endpoint served by the application.
 
 Glint is under active development. Disabled settings categories and the Settings search field are placeholders, not implemented features. Settings and tabs are stored locally; there is no account synchronization.
@@ -70,11 +71,7 @@ pnpm start
 
 Open **[http://localhost:8081](http://localhost:8081)**. The repository directory retains its existing name; the application is Glint.
 
-The server defaults to port `8081` and host `0.0.0.0`. Set `PORT` and `HOST` to override them. For example, in a POSIX shell:
-
-```bash
-PORT=8082 HOST=127.0.0.1 pnpm start
-```
+The application listens on port `8081` and host `0.0.0.0` by default. Reuse this port for local development; Glinter runs in a browser Web Worker and needs no separate AI server. `PORT` and `HOST` remain available when a deployment environment explicitly requires different bindings. Glint does not fall back to another port if its selected port is occupied.
 
 Startup generates the runtime and dependency-license metadata used by About Glint. These generated JSON files are excluded from Git.
 

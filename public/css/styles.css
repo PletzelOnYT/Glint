@@ -1466,13 +1466,13 @@ body.dragging {
 .glint-suggestion.selected { background: var(--subtle-surface-hover); }
 .glint-suggestion-icon { display: grid; place-items: center; flex: 0 0 20px; width: 20px; color: var(--text-secondary); font-size: 19px; }
 .glint-suggestion-icon img { width: 16px; height: 16px; object-fit: contain; }
-.glint-suggestion-copy { display: flex; min-width: 0; flex-direction: column; }
+.glint-suggestion-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .glint-suggestion-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glint-suggestion-label strong { font-weight: 700; }
-.glint-suggestion-label:has(.glint-tail-ellipsis) { display: flex; align-items: baseline; }
+.glint-suggestion-label:has(.glint-tail-ellipsis) { display: flex; align-items: baseline; min-width: 0; }
 .glint-tail-ellipsis { flex: 0 0 24px; color: var(--text-secondary); }
-.glint-tail-prefix { white-space: pre; }
-.glint-tail-prefix + strong { margin-left: 4px; }
+.glint-tail-prefix { flex: 0 0 auto; white-space: pre; }
+.glint-tail-prefix + strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 .glint-suggestion-copy small { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; font: 12px Arial, sans-serif; }
 
 .toolbar:has(.address-bar-input:focus) { z-index: 1001; }

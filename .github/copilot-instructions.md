@@ -75,3 +75,10 @@ the best checkpoint, and run the official test only for final reporting.
 Report actual accuracy, loss, query coverage, exact-query recovery, warm latency,
 memory, and regression results; keep incompatible metrics separate. A larger
 model or corpus is useful only when measured autocomplete quality improves.
+
+Keep Glinter local by default. Any public-knowledge lookup must require an
+explicit, off-by-default preference, disclose the destination and transmitted
+query, avoid sending saved searches or browsing history, rate-limit requests,
+and cancel stale lookups. Apply suggestion safety checks to every source while
+preserving the user's exact typed text. Glint's development server reuses port
+8081; the Web Worker needs no separate AI server port.

@@ -76,6 +76,7 @@ const cleanCases = [...new Set(heldOut.flatMap(query => query.match(/\b[a-z]{5,1
 
 const messages = [];
 const sandbox = vm.createContext({
+  importScripts: () => vm.runInContext(read('public/js/suggestion-guardrails.js').toString(), sandbox),
   self:{postMessage:message => messages.push(message)},
   fetch:async (url,options={}) => {
     if (url.endsWith('glinter-ngrams.bin.gz')) return new Response(modelCompressed);

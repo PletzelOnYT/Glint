@@ -37,6 +37,7 @@ const prefixCore = JSON.parse(read('public/models/glinter-prefix-heads-core.json
 const paq = read('public/models/glinter-paq.bin');
 const messages = [];
 const sandbox = vm.createContext({
+  importScripts: () => vm.runInContext(read('public/js/suggestion-guardrails.js').toString(), sandbox),
   self:{postMessage:message=>messages.push(message)},
   fetch:async (url, options={}) => {
     if (url.endsWith('glinter-ngrams.bin.gz')) return new Response(ngrams);

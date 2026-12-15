@@ -1,6 +1,6 @@
 {
   "name": "glint",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "Scramjet-powered web proxy",
   "type": "module",
   "author": "",
@@ -19,7 +19,7 @@
     "release:update": "node scripts/version.js bump",
     "build": "npm run check:version && npm run generate:about",
     "test:version": "node --test tests/version.test.js",
-    "test:suggestions": "node --test tests/suggestions.test.js"
+    "test:suggestions": "node --test tests/suggestions.test.js tests/suggestion-guardrails.test.js"
   },
   "keywords": [
     "proxy",

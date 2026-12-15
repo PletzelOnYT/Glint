@@ -18,6 +18,7 @@ const indexes = Object.fromEntries(['glinter-large-index.json','glinter-human-in
   .map(name=>[name,JSON.parse(read(`public/models/${name}`))]));
 let latest;
 const sandbox=vm.createContext({
+  importScripts: () => vm.runInContext(read('public/js/suggestion-guardrails.js').toString(), sandbox),
   self:{postMessage:message=>{latest=message;}},
   fetch:async (url,options={})=>{
     const name=url.split('/').at(-1);

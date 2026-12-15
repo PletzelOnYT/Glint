@@ -9,18 +9,18 @@
   "seed": 2506,
   "negativeSamples": 5,
   "trainingSeconds": 447.1,
-  "bytes": 4631560,
-  "fineTuningRuns": 14,
+  "bytes": 4649676,
+  "fineTuningRuns": 16,
   "fineTuningExamples": 1850000,
   "validationHuman": {
     "examples": 12000,
-    "sampled32Accuracy": 0.5059166666666667,
-    "sampled32Loss": 1.9323859687305218
+    "sampled32Accuracy": 0.51375,
+    "sampled32Loss": 1.8978273334810416
   },
   "validationWiki": {
     "examples": 12000,
-    "sampled32Accuracy": 0.41425,
-    "sampled32Loss": 2.20774230659248
+    "sampled32Accuracy": 0.41608333333333336,
+    "sampled32Loss": 2.200442725932745
   },
   "preFineTuningValidation": {
     "examples": 12000,
@@ -36,12 +36,12 @@
   "checkpoint": "training/checkpoints/glinter-neural-words-best.npz",
   "validationHumanExtra": {
     "examples": 12000,
-    "sampled32Accuracy": 0.4655,
-    "sampled32Loss": 2.0810116067101982
+    "sampled32Accuracy": 0.47441666666666665,
+    "sampled32Loss": 2.050378658430722
   },
   "validationPaq": {
     "examples": 12000,
-    "sampled32Accuracy": 0.5244166666666666,
-    "sampled32Loss": 1.8118546998008653
+    "sampled32Accuracy": 0.5273333333333333,
+    "sampled32Loss": 1.8002248830385248
   }
 }

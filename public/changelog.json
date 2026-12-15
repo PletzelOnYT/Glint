@@ -2,6 +2,25 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "releaseDate": "2026-12-15",
+      "added": [
+        "Added local context-aware suggestion guardrails across worker predictions, retrieval, spelling, tail matches, saved searches, and history while preserving the user's own typed text.",
+        "Added an off-by-default Wikipedia knowledge setting that discloses when sparse search text is sent to Wikimedia's public API, with delayed requests, cancellation, caching, rate limits, and labeled results."
+      ],
+      "improvements": [
+        "Show full-query matches alongside common next-word completions for short completed-word prefixes, and shorten long shared-prefix suggestions according to available row width while retaining the full query for selection.",
+        "Fine-tuned the existing 9,600,000-parameter neural next-word model for two accepted epochs on pinned data; frozen weighted validation loss improved from 2.00825 to 1.98722 and independent next-word tests improved modestly.",
+        "Keep Glinter's local worker as the default and reuse the single application server on port 8081; no separate AI service port is needed."
+      ],
+      "bugFixes": [
+        "Prevent quick next-word predictions from occupying every autocomplete slot after the larger phrase indexes load.",
+        "Cancel stale public-knowledge requests and prevent delayed results from reopening a dismissed suggestion popup."
+      ],
+      "version": "2.11.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
       "releaseDate": "2026-12-14",
       "added": [
         "Added a source-attributed, corpus-counted prefix index covering 14,939 first- and second-word contexts, with a 1,000-context core for early suggestions and a repeatable training script."

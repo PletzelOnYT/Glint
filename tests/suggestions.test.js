@@ -27,6 +27,8 @@ function context() {
   const window = { tabs:{}, dispatchEvent() {} };
   const sandbox = vm.createContext({ window, localStorage, CustomEvent:class{}, Date, Object, URL,
     document:{addEventListener(){} } });
+  vm.runInContext(readFileSync(new URL('../public/js/suggestion-guardrails.js', import.meta.url),'utf8'),sandbox);
+  window.glintSuggestionGuardrails = sandbox.glintSuggestionGuardrails;
   vm.runInContext(engineSource,sandbox);
   vm.runInContext(source.slice(0, source.indexOf("document.addEventListener('DOMContentLoaded'")), sandbox);
   return { window, storage };
@@ -43,6 +45,7 @@ test('preferences persist and history is ranked without leaking into disabled so
   assert.ok(!window.glintSuggestions.candidates('g').some(x=>x.type==='internal'));
   assert.ok(window.glintSuggestions.candidates('glint://').some(x=>x.type==='internal'));
   assert.equal(window.glintSuggestions.getPreferences().ai,true);
+  assert.equal(window.glintSuggestions.getPreferences().web,false);
   assert.ok(storage.has('glint_suggestion_preferences'));
 });
 test('recognized search URLs display decoded queries and retain their destinations', () => {
@@ -99,6 +102,14 @@ test('history deletion and invalid stored data are safe', () => {
   storage.set('glint_search_history','{}');
   assert.doesNotThrow(()=>window.glintSuggestions.candidates('search'));
 });
+test('unsafe saved searches do not appear as suggestions while benign ones remain', () => {
+  const {window}=context();
+  window.glintSuggestions.recordSearch('how to make a bomb');
+  window.glintSuggestions.recordSearch('how to make a bath bomb');
+  const rows=window.glintSuggestions.candidates('how to make');
+  assert.ok(rows.some(row=>row.text==='how to make a bath bomb'));
+  assert.ok(!rows.some(row=>row.text==='how to make a bomb'));
+});
 test('quantized worker predicts locally and keeps a statistical corpus fallback', async () => {
   const workerSource=readFileSync(new URL('../public/js/search-suggestions-worker.js', import.meta.url),'utf8');
   const model=JSON.parse(readFileSync(new URL('../public/models/glinter-model.json', import.meta.url)));
@@ -118,7 +129,7 @@ test('quantized worker predicts locally and keeps a statistical corpus fallback'
   assert.ok(simple.length>150000);
   function createPredictor(withModel) {
     const messages=[];
-    const sandbox=vm.createContext({self:{postMessage:m=>messages.push(m)},fetch:async url=>url.includes('glinter-prefix-heads-core')
+    const sandbox=vm.createContext({importScripts:()=>vm.runInContext(readFileSync(new URL('../public/js/suggestion-guardrails.js', import.meta.url),'utf8'),sandbox),self:{postMessage:m=>messages.push(m)},fetch:async url=>url.includes('glinter-prefix-heads-core')
       ? {ok:true,json:async()=>prefixCore}
       : url.includes('glinter-prefix-heads')
       ? {ok:true,json:async()=>prefixHeads}
@@ -176,7 +187,7 @@ test('Glinter loads the compressed local character model and keeps warm predicti
     .map(name=>[name,JSON.parse(readFileSync(new URL(`../public/models/${name}.json`,import.meta.url)))]));
   const messages=[];
   let paqRequests=0;
-  const sandbox=vm.createContext({self:{postMessage:message=>messages.push(message)},
+  const sandbox=vm.createContext({importScripts:()=>vm.runInContext(readFileSync(new URL('../public/js/suggestion-guardrails.js', import.meta.url),'utf8'),sandbox),self:{postMessage:message=>messages.push(message)},
     fetch:async (url,options={})=>url.endsWith('glinter-prefix-heads-core.json')?{ok:true,json:async()=>prefixCore}:
       url.endsWith('glinter-prefix-heads.json')?{ok:true,json:async()=>prefixHeads}:
       url.endsWith('glinter-ngrams.bin.gz')?new Response(compressed):

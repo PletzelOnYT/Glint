@@ -1041,6 +1041,7 @@ function renderSearchSettingsPage() {
       <h2>Search suggestions</h2>
       ${[
         ['ai', 'Glinter AI search suggestions', 'Get intelligent search suggestions as you type using the local Glinter model.'],
+        ['web', 'Optional Wikipedia knowledge', 'With Glinter suggestions on, send sparse search text to Wikipedia after a pause. Off by default; browsing history is never sent.'],
         ['searches', 'Previous search suggestions', 'Suggest searches you entered before.'],
         ['history', 'Browsing history suggestions', 'Suggest pages and domains you visited in Glint.']
       ].map(([key, label, description]) => `

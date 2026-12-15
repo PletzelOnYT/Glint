@@ -1,4 +1,74 @@
+importScripts('/js/suggestion-guardrails.js');
 let model, ngrams, wordModel, bridge, spellingIndex, queries, topicSet, topicPopularity, firstWords, largeIndex, humanIndex, extraIndex, paqIndex, neuralWords, prefixCore, prefixCoreLoading, prefixHeads, prefixHeadsLoading, loading, enrichmentLoading, enrichmentReady = false, latestId;
+let onlineController, onlineGeneration = 0, lastOnlineAt = 0, onlineBlockedUntil = 0, onlineRequests = 0;
+const onlineCache = new Map();
+function postSuggestionResult(result) {
+  const suggestions = (result.suggestions || []).filter(text =>
+    !glintSuggestionGuardrails.unsafe(text) && glintSuggestionGuardrails.meaningful(text));
+  const tails = result.tails ? Object.fromEntries(Object.entries(result.tails)
+    .filter(([text]) => suggestions.includes(text))) : undefined;
+  const knowledge = result.knowledge ? Object.fromEntries(Object.entries(result.knowledge)
+    .filter(([text]) => suggestions.includes(text))) : undefined;
+  self.postMessage({ ...result, suggestions, ...(tails && { tails }), ...(knowledge && { knowledge }) });
+}
+async function retrieveKnowledge(key, id, local, tails, generation) {
+  // A user-enabled, low-rate public API lookup. Never send history or page URLs.
+  if (key.length < 5 || key.length > 90 || /[:/@]|\b\d{8,}\b/.test(key) ||
+      glintSuggestionGuardrails.unsafe(key)) return;
+  await new Promise(resolve => setTimeout(resolve, 800));
+  if (latestId !== id || onlineGeneration !== generation) return;
+  const cached = onlineCache.get(key);
+  let knowledge = cached && Date.now() - cached.time < 43200000 ? cached.items : null;
+  if (!knowledge) {
+    if (onlineRequests >= 30 || Date.now() < onlineBlockedUntil || Date.now() - lastOnlineAt < 5000) return;
+    onlineRequests++;
+    lastOnlineAt = Date.now();
+    const controller = new AbortController();
+    onlineController = controller;
+    const timeout = setTimeout(() => controller.abort(), 3500);
+    try {
+      const url = new URL('https://en.wikipedia.org/w/api.php');
+      for (const [name, value] of Object.entries({ action:'query', generator:'search',
+          gsrsearch:key, gsrlimit:'5', prop:'extracts', exintro:'1', explaintext:'1',
+          exsentences:'1', format:'json', origin:'*', maxlag:'5' })) url.searchParams.set(name, value);
+      const response = await fetch(url, { signal:controller.signal, credentials:'omit',
+        referrerPolicy:'no-referrer', headers:{'Api-User-Agent':'Glint autocomplete (https://github.com/PletzelOnYT/Glint)'} });
+      if (response.status === 429 || response.status === 503) {
+        const retrySeconds = Number(response.headers.get('Retry-After'));
+        onlineBlockedUntil = Date.now() + (Number.isFinite(retrySeconds) ?
+          Math.max(30000, retrySeconds * 1000) : 30000);
+        return;
+      }
+      if (!response.ok) return;
+      const body = await response.json();
+      const pages = Object.values(body?.query?.pages || {}).sort((a, b) => (a.index || 99) - (b.index || 99));
+      const words = key.trim().split(/\s+/), fragment = words.at(-1);
+      const before = key.slice(0, key.length - fragment.length);
+      knowledge = Object.create(null);
+      for (const page of pages) {
+        if (typeof page.title !== 'string' || page.title.length > 75 || page.ns !== 0) continue;
+        const title = page.title.toLowerCase();
+        const text = title.startsWith(fragment) && before ? before + title : title;
+        const contextTerms = words.filter(word => word.length >= 4);
+        const evidence = `${title} ${(page.extract || '').slice(0, 400)}`.toLowerCase();
+        const related = word => title.includes(word.slice(0, Math.max(3, word.length - 2)));
+        if (!contextTerms.some(word => related(word)) ||
+            !contextTerms.some(word => evidence.includes(word.slice(0, Math.max(3, word.length - 2)))) ||
+            text === key.trim() || glintSuggestionGuardrails.unsafe(text) ||
+            !glintSuggestionGuardrails.meaningful(text)) continue;
+        knowledge[text] = true;
+        if (Object.keys(knowledge).length >= 3) break;
+      }
+      onlineCache.set(key, { time:Date.now(), items:knowledge });
+      if (onlineCache.size > 100) onlineCache.delete(onlineCache.keys().next().value);
+    } catch { return; }
+    finally { clearTimeout(timeout); if (onlineController === controller) onlineController = null; }
+  }
+  if (latestId !== id || onlineGeneration !== generation || !Object.keys(knowledge).length) return;
+  const suggestions = [...local];
+  for (const text of Object.keys(knowledge)) if (!suggestions.includes(text) && suggestions.length < 7) suggestions.push(text);
+  postSuggestionResult({ id, suggestions, tails, knowledge, online:true, elapsed:0 });
+}
 const cache = new Map();
 const largePartitions = new Map();
 const largePartitionLoads = new Map();
@@ -701,7 +771,9 @@ function suggest(input, key, probabilities, expanded = [], human = null, paq = [
     const suggestions = [];
     const limit = key.endsWith(' ') && headCandidates(key).length ? 7 : 5;
     const add = text => { if (text && !suggestions.includes(text) && suggestions.length < limit) suggestions.push(text); };
-    if (key.endsWith(' ')) for (const text of headCandidates(key)) add(text);
+    // Reserve room for whole-query evidence after the quick word heads. The
+    // early partial response can still show all seven heads while indexes load.
+    if (key.endsWith(' ')) for (const text of headCandidates(key).slice(0, 5)) add(text);
     const prefixCompletion = corrected[0]?.startsWith(key);
     const lastWord = key.split(' ').at(-1);
     const correctedWord = corrected[0]?.split(' ').at(-1);
@@ -819,6 +891,7 @@ async function contextualTails(key) {
   return [];
 }
 self.onmessage = async ({ data }) => {
+  if (data.type === 'stop-online') { onlineGeneration++; onlineController?.abort(); return; }
   if (data.type === 'warm-core') { await loadPrefixCore(); return; }
   if (data.type === 'warm') {
     try { loadPrefixCore(); await load(); prepareSpelling(); }
@@ -827,9 +900,12 @@ self.onmessage = async ({ data }) => {
   }
   if (data.type === 'stop') { cache.clear(); latestId = null; return; }
   const { id, input } = data;
+  onlineGeneration++;
+  onlineController?.abort();
+  const thisOnlineGeneration = onlineGeneration;
   latestId = id;
   if (!input || !input.trim() || input.length > 160 || /[:/]/.test(input)) {
-    return self.postMessage({ id, suggestions: [], elapsed: 0 });
+    return postSuggestionResult({ id, suggestions: [], elapsed: 0 });
   }
   const start = performance.now();
   try {
@@ -839,7 +915,7 @@ self.onmessage = async ({ data }) => {
       if (!headCandidates(earlyKey).length) await loadPrefixHeads();
       if (latestId !== id) return;
       const fast = headCandidates(earlyKey);
-      if (fast?.length) self.postMessage({ id, suggestions:fast.slice(0, 7), partial:true,
+      if (fast?.length) postSuggestionResult({ id, suggestions:fast.slice(0, 7), partial:true,
         elapsed:performance.now() - start });
     }
     await load();
@@ -850,9 +926,9 @@ self.onmessage = async ({ data }) => {
       const head = humanHead(key);
       const suggestions = (head?.queries || []).sort((a, b) =>
         (head.popularity.get(b) || 0) - (head.popularity.get(a) || 0)).slice(0, 5);
-      return self.postMessage({ id, suggestions, elapsed:performance.now() - start });
+      return postSuggestionResult({ id, suggestions, elapsed:performance.now() - start });
     }
-    if (cache.has(key)) return self.postMessage({ id, ...cache.get(key), elapsed: performance.now() - start });
+    if (cache.has(key)) return postSuggestionResult({ id, ...cache.get(key), elapsed: performance.now() - start });
     const probabilities = ngrams ? ngramProbabilities(key) : model ? nextCharacter(key) : null;
     const prefix = partitionKey(key, largeIndex);
     const humanPrefix = partitionKey(key, humanIndex);
@@ -867,7 +943,7 @@ self.onmessage = async ({ data }) => {
     if ((prefix && !expanded) || (humanPrefix && !humanCached) ||
         (extraPrefix && !extraCached) || (paqPrefix && !paqCached) || !enrichmentReady) {
       const preliminary = suggest(input, key, probabilities, [], human, paqCached || []);
-      self.postMessage({ id, suggestions:preliminary, partial:true, elapsed:performance.now() - start });
+      postSuggestionResult({ id, suggestions:preliminary, partial:true, elapsed:performance.now() - start });
     }
     const [largeResult, humanResult, extraResult, paqResult] = await Promise.allSettled([
       prefix && !expanded ? fetchLargePartition(prefix) : Promise.resolve(expanded || []),
@@ -897,6 +973,9 @@ self.onmessage = async ({ data }) => {
     }
     cache.set(key, { suggestions, tails });
     if (cache.size > 100) cache.delete(cache.keys().next().value);
-    self.postMessage({ id, suggestions, tails, elapsed: performance.now() - start });
-  } catch (error) { self.postMessage({ id, suggestions: [], error: String(error), elapsed: performance.now() - start }); }
+    postSuggestionResult({ id, suggestions, tails, elapsed: performance.now() - start });
+    if (data.online && suggestions.filter(text => text.startsWith(key) && text.length > key.length + 3).length < 4) {
+      void retrieveKnowledge(key, id, suggestions, tails, thisOnlineGeneration);
+    }
+  } catch (error) { postSuggestionResult({ id, suggestions: [], error: String(error), elapsed: performance.now() - start }); }
 };
