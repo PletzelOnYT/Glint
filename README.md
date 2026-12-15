@@ -10,7 +10,7 @@
 
 <!-- glint-release:start -->
 <p align="center">
-  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.11.0-blue" alt="Version 2.11.0"></a>
+  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.12.0-blue" alt="Version 2.12.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License AGPL-3.0"></a>
   <a href="public/version.json"><img src="https://img.shields.io/badge/status-Development-orange" alt="Development status"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Node.js-%3E%3D22.12.0-339933" alt="Node.js 22.12.0 or newer"></a>
@@ -23,7 +23,7 @@
   <a href="public/version.json">Version metadata</a>
 </p>
 
-Glint runs inside your existing browser and uses a Node.js server. The current version is **2.11.0**, on the **Development** channel, with build identifier **`2.11.0-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
+Glint runs inside your existing browser and uses a Node.js server. The current version is **2.12.0**, on the **Development** channel, with build identifier **`2.12.0-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
 
 <!-- glint-release:end -->
 

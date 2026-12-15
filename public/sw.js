@@ -1,6 +1,6 @@
 importScripts('/controller/controller.sw.js');
 
-const CACHE_VERSION = 'glint-v27';
+const CACHE_VERSION = 'glint-v28';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -9,6 +9,7 @@ const STATIC_ASSETS = [
   '/css/styles.css',
   '/css/settings.css',
   '/images/logo.png',
+  '/images/logo-light.png',
   '/images/favicon.png',
   '/images/search-engines/google.ico',
   '/images/search-engines/bing.ico',

@@ -3,6 +3,21 @@
   "entries": [
     {
       "releaseDate": "2026-12-15",
+      "added": [],
+      "improvements": [
+        "Rank saved searches and visited websites using exact and prefix matches, website titles, visit frequency, recency, and open tabs while deduplicating the same query across suggestion sources.",
+        "Bring omnibox rows closer to Chrome with source-aware text emphasis, active search engine labels, URL actions, inline website titles and URLs, selected-row indicators, favicon fallback, and direct removal of saved suggestions.",
+        "Preserve the typed query and stable suggestion rows while keyboard selection and asynchronous Glinter results update the popup."
+      ],
+      "bugFixes": [
+        "Use the existing light Glint logo for internal suggestions in dark mode and the dark logo in light mode, updating immediately when the theme changes."
+      ],
+      "version": "2.12.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-15",
       "added": [
         "Added local context-aware suggestion guardrails across worker predictions, retrieval, spelling, tail matches, saved searches, and history while preserving the user's own typed text.",
         "Added an off-by-default Wikipedia knowledge setting that discloses when sparse search text is sent to Wikimedia's public API, with delayed requests, cancellation, caching, rate limits, and labeled results."

@@ -102,6 +102,21 @@ test('history deletion and invalid stored data are safe', () => {
   storage.set('glint_search_history','{}');
   assert.doesNotThrow(()=>window.glintSuggestions.candidates('search'));
 });
+test('saved searches deduplicate across visits and website titles can match', () => {
+  const {window}=context();
+  window.glintSuggestions.recordSearch('weather forecast');
+  window.glintSuggestions.recordVisit('https://www.google.com/search?q=weather+forecast');
+  const searches=window.glintSuggestions.candidates('weather');
+  assert.equal(searches.filter(row=>row.text==='weather forecast').length,1);
+  assert.equal(searches[0].source,'history');
+  assert.equal(searches[0].destinationUrl,'https://www.google.com/search?q=weather+forecast');
+  window.glintSuggestions.recordVisit('https://example.org/reference');
+  window.glintSuggestions.updateVisitIdentity('https://example.org/reference',
+    '/favicon-proxy?url=example.org', 'Weather reference');
+  const websites=window.glintSuggestions.candidates('weather');
+  assert.ok(websites.some(row=>row.type==='history' && row.title==='Weather reference'));
+  assert.equal(websites.filter(row=>row.text==='weather forecast').length,1);
+});
 test('unsafe saved searches do not appear as suggestions while benign ones remain', () => {
   const {window}=context();
   window.glintSuggestions.recordSearch('how to make a bomb');
