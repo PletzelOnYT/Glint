@@ -1,8 +1,8 @@
 {
   "name": "Glint",
-  "version": "2.14.1",
+  "version": "2.14.2",
   "releaseChannel": "Development",
-  "build": "2.14.1-dev.1",
+  "build": "2.14.2-dev.1",
   "schemaVersion": 2,
   "proxyEngine": "Scramjet",
   "transportEngine": "Epoxy / Wisp",

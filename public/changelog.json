@@ -6,6 +6,17 @@
       "added": [],
       "improvements": [],
       "bugFixes": [
+        "Inset the address-bar suggestion popup inside its border and curve the selected suggestion's left indicator through the bottom-left corner, eliminating the protruding light line in light and dark themes."
+      ],
+      "version": "2.14.2",
+      "releaseChannel": "Development",
+      "updateType": "patch"
+    },
+    {
+      "releaseDate": "2026-12-15",
+      "added": [],
+      "improvements": [],
+      "bugFixes": [
         "Match the address bar's single-pixel border and theme-aware surface colors to the New Tab search input, including hover, focus, and autocomplete states without changing its dimensions or input behavior."
       ],
       "version": "2.14.1",
