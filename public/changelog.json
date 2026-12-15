@@ -3,6 +3,17 @@
   "entries": [
     {
       "releaseDate": "2026-12-15",
+      "added": [],
+      "improvements": [],
+      "bugFixes": [
+        "Match the address bar's single-pixel border and theme-aware surface colors to the New Tab search input, including hover, focus, and autocomplete states without changing its dimensions or input behavior."
+      ],
+      "version": "2.14.1",
+      "releaseChannel": "Development",
+      "updateType": "patch"
+    },
+    {
+      "releaseDate": "2026-12-15",
       "added": [
         "Expand the licensed PAQ-L1 question index by 2,498,634 distinct training phrases while keeping its validation and independent test buckets unchanged.",
         "Add a reproducible 500,000-case development stress sampler spanning PAQ questions, human search queries, and older synthetic queries."
