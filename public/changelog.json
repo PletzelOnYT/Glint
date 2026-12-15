@@ -3,6 +3,17 @@
   "entries": [
     {
       "releaseDate": "2026-12-15",
+      "added": [],
+      "improvements": [
+        "Exclude training checkpoints, test fixtures, and Python bytecode from Docker's application build context while preserving runtime models and MiniSearch assets."
+      ],
+      "bugFixes": [],
+      "version": "2.16.1",
+      "releaseChannel": "Development",
+      "updateType": "patch"
+    },
+    {
+      "releaseDate": "2026-12-15",
       "added": [
         "Add scheduled MiniSearch release detection and a protected three-way updater that prepares a single reviewed draft pull request with pinned source and backend image metadata.",
         "Track MiniSearch's integrated release, upstream commit, detected release, pending updates, and integration status independently from Glint's version."

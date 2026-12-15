@@ -14,6 +14,11 @@ replit.nix
 node_modules
 vendor/MiniSearch/node_modules
 vendor/MiniSearch/client/dist
+# Training checkpoints and test fixtures are unnecessary in the runtime image.
+training/
+tests/
+**/__pycache__/
+*.pyc
 .git
 .env
 .env.*
