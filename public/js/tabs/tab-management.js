@@ -108,6 +108,7 @@ function closeTab(tabId) {
 
   const proxyFrame = document.getElementById(`proxy-frame-${tabId}`);
   if (proxyFrame) proxyFrame.remove();
+  document.getElementById(`minisearch-frame-${tabId}`)?.remove();
 
   const scramjetFrame = window.scramjetFrames?.[tabId];
   if (scramjetFrame) {

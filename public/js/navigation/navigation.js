@@ -172,6 +172,7 @@ function initNavigationControls() {
     const frame = window.scramjetFrames?.[tabId];
     if (tabs[tabId]?.isInternalPage) {
       window.showInternalPage?.(tabId);
+      if (tabs[tabId]?.url?.startsWith('glint://search')) window.reloadMiniSearchPage?.(tabId);
     } else if (frame && tabs[tabId]?.url) {
       document.getElementById(`proxy-frame-${tabId}`)?.classList.add('loading');
       frame.reload();

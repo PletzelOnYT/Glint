@@ -1,0 +1,52 @@
+name: Scan Docker Image
+
+# Deliberately not tied to pull requests. The image inherits its base OS
+# packages from `node:lts-slim`, so findings arrive when upstream publishes an
+# advisory rather than when someone changes the app, and gating pull requests on
+# them would only produce a red check nobody can act on.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  # A rebuild can ship the patched base packages days before the schedule
+  # notices, and an alert closes only when a later scan of this same analysis
+  # key stops reporting it. Without this, a fixed image keeps showing last
+  # week's findings on the code scanning page until the next Monday run.
+  workflow_run:
+    workflows: ["Publish Docker Image"]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  scan-published-image:
+    name: Scan Published Image for Vulnerabilities
+    # A failed publish pushed no image, so `:latest` is still the previous one
+    # and scanning it would only re-report what is already open.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      # OCI image references must be all lowercase, and GHCR lowercases the
+      # name on push, so the image lives at `felladrin/minisearch`.
+      # `github.repository` keeps the repo's mixed-case name ("MiniSearch"),
+      # and Trivy rejects it: "could not parse reference:
+      # ghcr.io/felladrin/MiniSearch:latest". GitHub expressions have no
+      # lowercasing function, so the ref is computed here instead.
+      - name: Lowercase the image reference
+        id: image
+        run: echo "ref=ghcr.io/$(tr '[:upper:]' '[:lower:]' <<<"${{ github.repository }}"):latest" >> "$GITHUB_OUTPUT"
+      - name: Run Trivy on the published image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.image.outputs.ref }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          # Without this, the report fills with advisories that have no patched
+          # version, drowning out the findings that can actually be fixed.
+          ignore-unfixed: true
+      - name: Upload results to code scanning
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-results.sarif

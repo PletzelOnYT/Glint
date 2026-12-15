@@ -26,7 +26,7 @@ test('release update preserves history and dependency versions; invalid notes do
       write(path.join(root, name), json(new URL(`../${name}`, import.meta.url)));
     }
     const before = validateVersion(root);
-    writeFileSync(path.join(root, 'README.md'), `<!-- glint-release:start -->Version ${before.version.version}; build ${before.version.build}; ${before.version.releaseChannel}<!-- glint-release:end -->\nScreenshot captured in ${before.version.version}`);
+    writeFileSync(path.join(root, 'README.md'), `<!-- glint-release:start -->Version ${before.version.version}; build ${before.version.build}; ${before.version.releaseChannel}; Node.js 22.12.0<!-- glint-release:end -->\nScreenshot captured in ${before.version.version}`);
     write(path.join(root, 'package-lock.json'), { version: before.version.version, packages: { '': {version:before.version.version}, 'node_modules/example': {version:'1.7.2'} } });
     assert.throws(() => bumpVersion(root, 'patch', {}));
     assert.equal(validateVersion(root).version.version, before.version.version);
@@ -38,6 +38,7 @@ test('release update preserves history and dependency versions; invalid notes do
     assert.deepEqual(after.pkg.dependencies, before.pkg.dependencies);
     const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
     assert.ok(readme.includes(`Version ${after.version.version}; build ${after.version.build}`));
+    assert.ok(readme.includes('Node.js 22.12.0'));
     assert.ok(readme.includes(`Screenshot captured in ${before.version.version}`));
     assert.equal(json(path.join(root, 'package-lock.json')).packages['node_modules/example'].version, '1.7.2');
     write(path.join(root, 'package.json'), { ...after.pkg, version: '9.0.0' });

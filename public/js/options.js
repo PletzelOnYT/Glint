@@ -7,10 +7,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let isDropdownOpen = false;
 
-  if (!localStorage.getItem('glint_search_engine')) {
-    localStorage.setItem('glint_search_engine', 'duckduckgo');
-  }
-
   function toggleDropdown(event) {
     event.stopPropagation();
     if (isDropdownOpen) {
@@ -42,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function loadSettings() {
-    const savedSearchEngine = localStorage.getItem('glint_search_engine') || 'duckduckgo';
+    const savedSearchEngine = window.glintSearchEngines?.getDefaultId() || 'minisearch';
 
     searchEngineRadios.forEach(radio => {
       radio.checked = false;
@@ -57,7 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function updateGlobalSettings() {
     const catalog = window.glintSearchEngines?.getCatalog() || [];
-    const selectedEngine = window.glintSearchEngines?.getDefaultId() || 'duckduckgo';
+    const selectedEngine = window.glintSearchEngines?.getDefaultId() || 'minisearch';
     const selectedRadio = document.getElementById(`dropdown-${selectedEngine}`);
     searchEngineRadios.forEach((radio) => {
       radio.checked = radio === selectedRadio;

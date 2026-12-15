@@ -28,6 +28,7 @@ migrateLegacyStorageKeys();
 
 const SETTINGS_THEME_KEY = 'glint_theme';
 const INTERNAL_PAGE_TITLES = {
+  'glint://search': 'MiniSearch',
   'glint://settings': 'Settings - Glint',
   'glint://settings/appearance': 'Appearance - Settings',
   'glint://settings/search': 'Search engine - Settings',
@@ -43,10 +44,19 @@ function normalizeInternalPageUrl(value) {
 
   try {
     const url = new URL(value);
-    if (url.protocol !== 'glint:' || url.hostname.toLowerCase() !== 'settings' ||
-        url.search || url.hash) {
+    if (url.protocol !== 'glint:' || url.hash) {
       return null;
     }
+
+    if (url.hostname.toLowerCase() === 'search') {
+      if (url.pathname !== '' && url.pathname !== '/') return null;
+      if ([...url.searchParams.keys()].some(key => key !== 'q')) return null;
+      const query = url.searchParams.get('q');
+      return query && query.trim() && query.length <= 2000
+        ? `glint://search?q=${encodeURIComponent(query)}` : 'glint://search';
+    }
+
+    if (url.hostname.toLowerCase() !== 'settings' || url.search) return null;
 
     const path = url.pathname.replace(/\/+$/, '');
     const normalized = `glint://settings${path}`;
@@ -395,6 +405,7 @@ function renderAboutPage() {
     <footer class="settings-about-footer">
       <p>Glint is developed and maintained by Pletzel.</p>
       <p>Based in part on the original Glint proxy project, with credits to Griffin and the Hydra Network team.</p>
+      <p>MiniSearch search functionality is by <a href="https://github.com/felladrin/MiniSearch" target="_blank" rel="noopener noreferrer">felladrin and MiniSearch contributors</a>, used under Apache 2.0. Glint's internal-page and theme integration are Glint-specific modifications.</p>
       <p>Glint is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).</p>
       <nav class="settings-about-links" aria-label="Glint attribution and legal information">
         <a href="https://github.com/PletzelOnYT/PletzelGo" target="_blank" rel="noopener noreferrer">Glint source</a>
@@ -1015,7 +1026,7 @@ function renderSearchEngineModal(currentEngineId) {
 
 function renderSearchSettingsPage() {
   const searchEngines = window.glintSearchEngines;
-  const selectedId = searchEngines?.getDefaultId() || 'duckduckgo';
+  const selectedId = searchEngines?.getDefaultId() || 'minisearch';
   const selectedEngine = searchEngines?.get(selectedId);
   if (!selectedEngine) return '<h1>Search engine</h1>';
 
@@ -1042,6 +1053,7 @@ function renderSearchSettingsPage() {
       ${[
         ['ai', 'Glinter AI search suggestions', 'Get intelligent search suggestions as you type using the local Glinter model.'],
         ['web', 'Optional Wikipedia knowledge', 'With Glinter suggestions on, send sparse search text to Wikipedia after a pause. Off by default; browsing history is never sent.'],
+        ['minisearchKnowledge', 'Use MiniSearch result titles', 'Use public result titles and their search context for local Glinter suggestions. Stored on this device; off by default.'],
         ['searches', 'Previous search suggestions', 'Suggest searches you entered before.'],
         ['history', 'Browsing history suggestions', 'Suggest pages and domains you visited in Glint.']
       ].map(([key, label, description]) => `
@@ -1090,7 +1102,7 @@ function renderManagedSearchEngine(engine, defaultEngineId) {
 function renderSearchEnginesManagementPage() {
   const searchEngines = window.glintSearchEngines;
   const engines = searchEngines?.getCatalog() || [];
-  const defaultId = searchEngines?.getDefaultId() || 'duckduckgo';
+  const defaultId = searchEngines?.getDefaultId() || 'minisearch';
   return `
     <div class="settings-subpage-heading">
       ${renderSettingsBackButton('glint://settings/search')}
@@ -1444,10 +1456,13 @@ function showInternalPage(tabId) {
   browserContent.classList.add('internal-page-active');
 
   tabData.url = url;
-  tabData.title = INTERNAL_PAGE_TITLES[url];
+  tabData.title = url.startsWith('glint://search?q=')
+    ? `${new URL(url).searchParams.get('q')} - MiniSearch`
+    : INTERNAL_PAGE_TITLES[url];
   tabData.isNewTab = false;
   tabData.isInternalPage = true;
-  tabData.favicon = '/images/logo.png';
+  tabData.favicon = url.startsWith('glint://search')
+    ? '/minisearch/favicon.svg' : '/images/logo.png';
 
   const tabTitle = document.querySelector(`.tab[data-tab-id="${tabId}"] .tab-title`);
   if (tabTitle) tabTitle.textContent = tabData.title;
@@ -1459,9 +1474,16 @@ function showInternalPage(tabId) {
     document.title = `${tabData.title} - Glint`;
   }
 
-  renderSettingsPage(url);
+  if (url.startsWith('glint://search')) {
+    internalPage.hidden = true;
+    internalPage.classList.remove('is-visible');
+    window.showMiniSearchPage?.(tabId, url);
+  } else {
+    window.hideMiniSearchPage?.();
+    renderSettingsPage(url);
+  }
   updateInternalPageIdentity();
-  initializeSettingsPageEvents();
+  if (!url.startsWith('glint://search')) initializeSettingsPageEvents();
   window.saveTabsToStorage?.(true);
   window.updateNavigationButtons?.();
   return true;
@@ -1474,6 +1496,7 @@ function hideInternalPage() {
     internalPage.hidden = true;
     internalPage.classList.remove('is-visible');
   }
+  window.hideMiniSearchPage?.();
   browserContent?.classList.remove('internal-page-active');
   document.title = 'Glint Browser';
   updateInternalPageIdentity();

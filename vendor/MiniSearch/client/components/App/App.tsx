@@ -1,0 +1,191 @@
+import {
+  Center,
+  Container,
+  Loader,
+  MantineProvider,
+  Stack,
+  Text,
+} from "@mantine/core";
+import { Notifications } from "@mantine/notifications";
+
+import "@mantine/core/styles.css";
+import { usePubSub } from "create-pubsub/react";
+import { lazy, useEffect, useState } from "react";
+import { Route, Router, Switch } from "wouter";
+
+import { verifyStoredAccessKey } from "@/modules/accessKey";
+import { getConfig, type ServerConfig } from "@/modules/config";
+import { addLogEntry } from "@/modules/logEntries";
+import { hasStoredUserSettings, settingsPubSub } from "@/modules/pubSub";
+
+import "@mantine/notifications/styles.css";
+import {
+  applyServerConfig,
+  upgradeUntouchedSystemPrompt,
+} from "@/modules/settings";
+import { webGpuSupport } from "@/modules/webGpu";
+
+import MainPage from "../Pages/Main/MainPage";
+
+const AccessPage = lazy(() => import("../Pages/AccessPage"));
+
+/** The server config while it is being fetched, or after the fetch failed. */
+type ConfigState = ServerConfig | "loading" | "unavailable";
+
+function App() {
+  // Modified for Glint integration (2026-12-15): follow the browser theme in
+  // this same-origin internal page without changing MiniSearch's own identity.
+  const [glintTheme, setGlintTheme] = useState<"light" | "dark">(
+    localStorage.getItem("glint_theme") === "light" ? "light" : "dark",
+  );
+  useEffect(() => {
+    const syncTheme = (event: StorageEvent) => {
+      if (event.key === "glint_theme")
+        setGlintTheme(event.newValue === "light" ? "light" : "dark");
+    };
+    window.addEventListener("storage", syncTheme);
+    return () => window.removeEventListener("storage", syncTheme);
+  }, []);
+  const config = useServerConfig();
+  useInitializeSettings(config);
+  const { hasValidatedAccessKey, isCheckingStoredKey, setValidatedAccessKey } =
+    useAccessKeyValidation(config);
+
+  return (
+    <MantineProvider forceColorScheme={glintTheme}>
+      {config === "unavailable" ? (
+        <FullScreenMessage message="Could not load the server configuration. Please reload the page." />
+      ) : isCheckingStoredKey ? (
+        <FullScreenMessage message="Loading..." showLoader />
+      ) : (
+        <>
+          <Notifications />
+          <Router base="/minisearch">
+          <Switch>
+            <Route path="/">
+              {hasValidatedAccessKey ? (
+                <MainPage />
+              ) : (
+                <AccessPage
+                  onAccessKeyValid={() => setValidatedAccessKey(true)}
+                />
+              )}
+            </Route>
+          </Switch>
+          </Router>
+        </>
+      )}
+    </MantineProvider>
+  );
+}
+
+function FullScreenMessage({
+  message,
+  showLoader,
+}: {
+  message: string;
+  showLoader?: boolean;
+}) {
+  return (
+    <Container h="100vh">
+      <Center h="100vh">
+        <Stack align="center">
+          {showLoader && <Loader />}
+          <Text>{message}</Text>
+        </Stack>
+      </Center>
+    </Container>
+  );
+}
+
+export default App;
+
+function useServerConfig(): ConfigState {
+  const [config, setConfig] = useState<ConfigState>("loading");
+
+  useEffect(() => {
+    getConfig().then(setConfig, (error) => {
+      addLogEntry(`Could not load the server configuration: ${error}`);
+      setConfig("unavailable");
+    });
+  }, []);
+
+  return config;
+}
+
+/**
+ * Waits for the server config so its defaults can seed a fresh profile, and
+ * for the WebGPU check, which picks between the GPU and the CPU default model.
+ * When the config could not be loaded nothing is written: the app shows an
+ * error instead, and settings seeded from shipped defaults would be taken for
+ * the user's own choices on every later load.
+ */
+function useInitializeSettings(config: ConfigState) {
+  const [settings, setSettings] = usePubSub(settingsPubSub);
+  const [settingsInitialized, setSettingsInitialized] = useState(false);
+  const [hasWebGpu, setHasWebGpu] = useState<boolean>();
+
+  useEffect(() => {
+    void webGpuSupport.then(setHasWebGpu);
+  }, []);
+
+  useEffect(() => {
+    if (
+      settingsInitialized ||
+      config === "loading" ||
+      config === "unavailable" ||
+      hasWebGpu === undefined
+    ) {
+      return;
+    }
+
+    setSettings(
+      applyServerConfig(
+        upgradeUntouchedSystemPrompt(settings),
+        config,
+        hasStoredUserSettings,
+        hasWebGpu,
+      ),
+    );
+    setSettingsInitialized(true);
+    addLogEntry("Settings initialized");
+  }, [config, settingsInitialized, settings, setSettings, hasWebGpu]);
+}
+
+/**
+ * A custom React hook that validates the stored access key once the server
+ * config is known.
+ *
+ * @remarks
+ * Starts out unvalidated and stays that way while the config is missing, so an
+ * unreachable server can never be mistaken for "access keys are disabled".
+ */
+function useAccessKeyValidation(config: ConfigState) {
+  const [state, setState] = useState({
+    hasValidatedAccessKey: false,
+    isCheckingStoredKey: true,
+  });
+
+  useEffect(() => {
+    if (config === "loading" || config === "unavailable") return;
+
+    if (!config.accessKeysEnabled) {
+      setState({ hasValidatedAccessKey: true, isCheckingStoredKey: false });
+      return;
+    }
+
+    void verifyStoredAccessKey(config.accessKeyTimeoutHours).then((isValid) =>
+      setState({
+        hasValidatedAccessKey: isValid,
+        isCheckingStoredKey: false,
+      }),
+    );
+  }, [config]);
+
+  return {
+    hasValidatedAccessKey: state.hasValidatedAccessKey,
+    isCheckingStoredKey: state.isCheckingStoredKey,
+    setValidatedAccessKey: (value: boolean) =>
+      setState((prev) => ({ ...prev, hasValidatedAccessKey: value })),
+  };
+}

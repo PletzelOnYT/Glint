@@ -1,0 +1,1 @@
+function e(e){try{return localStorage.getItem(e)}catch{return null}}function t(e,t){try{localStorage.setItem(e,t)}catch{}}function n(e){try{localStorage.removeItem(e)}catch{}}export{n,t as r,e as t};

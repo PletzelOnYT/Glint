@@ -1,0 +1,1 @@
+import{b as e,g as t,s as n}from"./CloseButton-D9duRNyv.js";import{t as r}from"./InputBase-Kn_utjTR.js";var i=e(),a=n(e=>{let n=t([`Input`,`InputWrapper`,`TextInput`],null,e);return(0,i.jsx)(r,{component:`input`,...n,__staticSelector:`TextInput`})});a.classes=r.classes,a.displayName=`@mantine/core/TextInput`;export{a as t};

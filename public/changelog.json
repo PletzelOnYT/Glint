@@ -3,6 +3,23 @@
   "entries": [
     {
       "releaseDate": "2026-12-15",
+      "added": [
+        "Integrate MiniSearch as Glint's default search engine for new profiles, with native glint://search tabs for address-bar and New Tab searches.",
+        "Bundle the MiniSearch client and connect its web and image search to a private SearXNG-backed service through Glint's existing port.",
+        "Offer MiniSearch's browser-side AI responses, citations, follow-up conversations, model choice, local history, preferences, analytics, and result caching in the integrated page."
+      ],
+      "improvements": [
+        "Keep existing users' selected search engines, synchronize MiniSearch with Glint's appearance mode, and open search result links in Glint tabs.",
+        "Allow Glinter to reuse public MiniSearch result titles locally through a separate off-by-default preference.",
+        "Document MiniSearch's Apache 2.0 attribution, private backend, browser model storage, and deployment requirements."
+      ],
+      "bugFixes": [],
+      "version": "2.13.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-15",
       "added": [],
       "improvements": [
         "Rank saved searches and visited websites using exact and prefix matches, website titles, visit frequency, recency, and open tabs while deduplicating the same query across suggestion sources.",

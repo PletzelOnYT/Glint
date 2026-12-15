@@ -1,8 +1,12 @@
 const GLINT_SUGGESTION_PREFS = 'glint_suggestion_preferences';
 const GLINT_SEARCH_HISTORY = 'glint_search_history';
 const GLINT_VISIT_HISTORY = 'glint_visit_history';
-const DEFAULT_SUGGESTION_PREFS = { ai: true, searches: true, history: true, web: false };
+const GLINT_MINISEARCH_KNOWLEDGE = 'glint_minisearch_knowledge';
+const DEFAULT_SUGGESTION_PREFS = {
+  ai: true, searches: true, history: true, web: false, minisearchKnowledge: false
+};
 const GLINT_INTERNAL_SUGGESTIONS = [
+  ['glint://search', 'MiniSearch'],
   ['glint://settings', 'Settings'], ['glint://settings/appearance', 'Appearance'],
   ['glint://settings/search', 'Search engine'], ['glint://settings/searchEngines', 'Manage search engines'],
   ['glint://settings/help', 'About Glint'], ['glint://settings/help/technical', 'Technical information'],
@@ -17,7 +21,26 @@ function getSuggestionPreferences() {
 function setSuggestionPreference(key, enabled) {
   if (!Object.hasOwn(DEFAULT_SUGGESTION_PREFS, key)) return;
   localStorage.setItem(GLINT_SUGGESTION_PREFS, JSON.stringify({ ...getSuggestionPreferences(), [key]: Boolean(enabled) }));
+  if (key === 'minisearchKnowledge' && !enabled) localStorage.removeItem(GLINT_MINISEARCH_KNOWLEDGE);
   window.dispatchEvent(new CustomEvent('glint:suggestion-preferences'));
+}
+function recordMiniSearchKnowledge(query, results) {
+  if (!getSuggestionPreferences().minisearchKnowledge || typeof query !== 'string' ||
+      query.length > 500 || !Array.isArray(results)) return;
+  const saved = readSuggestionJson(GLINT_MINISEARCH_KNOWLEDGE, []);
+  const rows = Array.isArray(saved) ? saved : [];
+  const combined = [...results.slice(0, 10).map(item => ({
+    text: typeof item?.title === 'string' ? item.title.trim() : '',
+    context: query.trim(), count: 1, last: Date.now()
+  })), ...rows];
+  const unique = new Map();
+  for (const item of combined) {
+    if (item.text.length < 4 || item.text.length > 160 ||
+        window.glintSuggestionGuardrails?.unsafe(item.text)) continue;
+    const key = item.text.toLowerCase();
+    if (!unique.has(key)) unique.set(key, item);
+  }
+  localStorage.setItem(GLINT_MINISEARCH_KNOWLEDGE, JSON.stringify([...unique.values()].slice(0, 150)));
 }
 function recordSuggestionHistory(key, value) {
   if (!value || value.length > 500) return;
@@ -56,7 +79,8 @@ function removeSuggestion(item) {
 function suggestionCandidates(input) {
   const q = input.toLowerCase(), pref = getSuggestionPreferences(), results = [];
   const add = item => {
-    if ((item.text.toLowerCase().includes(q) || item.title?.toLowerCase().includes(q)) &&
+    if ((item.text.toLowerCase().includes(q) || item.title?.toLowerCase().includes(q) ||
+        item.context?.toLowerCase().includes(q)) &&
         !window.glintSuggestionGuardrails?.unsafe(item.text)) results.push(item);
   };
   if (pref.history) {
@@ -76,6 +100,12 @@ function suggestionCandidates(input) {
     }
   }
   if (pref.searches) for (const item of (Array.isArray(readSuggestionJson(GLINT_SEARCH_HISTORY, [])) ? readSuggestionJson(GLINT_SEARCH_HISTORY, []) : [])) add({ ...item, type:'search', source:'searches' });
+  if (pref.minisearchKnowledge) {
+    const learned = readSuggestionJson(GLINT_MINISEARCH_KNOWLEDGE, []);
+    if (Array.isArray(learned)) for (const item of learned) {
+      add({ ...item, type:'knowledge', source:'minisearch', sourceLabel:'MiniSearch result' });
+    }
+  }
   for (const [text,title] of GLINT_INTERNAL_SUGGESTIONS) {
     if (q.startsWith('glint:') || (q.length >= 3 &&
         (text.toLowerCase().includes(q) || title.toLowerCase().includes(q)))) {
@@ -100,9 +130,12 @@ function suggestionCandidates(input) {
   return [...unique.values()].sort((a,b) => {
     const score = item => {
       const value = item.text.toLowerCase(), title = item.title?.toLowerCase() || '';
+      const context = item.context?.toLowerCase() || '';
       const ageDays = Math.max(0, (Date.now() - (item.last || 0)) / 86400000);
       const match = value === q ? 140 : value.startsWith(q) ? 100 :
-        title.startsWith(q) ? 82 : value.includes(` ${q}`) || title.includes(` ${q}`) ? 56 : 28;
+        title.startsWith(q) ? 82 : context.startsWith(q) ? 64 :
+        value.includes(` ${q}`) || title.includes(` ${q}`) ? 56 :
+        context.includes(q) ? 42 : 28;
       const visits = Math.min(32, Math.log2(1 + (item.count || 1)) * 9);
       const recency = item.last ? 24 / (1 + ageDays / 7) : 0;
       return match + visits + recency + (item.source === 'tabs' ? 8 : 0);
@@ -114,6 +147,7 @@ window.glintSuggestions = { getPreferences:getSuggestionPreferences, setPreferen
   recordSearch:text=>recordSuggestionHistory(GLINT_SEARCH_HISTORY,text),
   recordVisit:text=>recordSuggestionHistory(GLINT_VISIT_HISTORY,text),
   updateVisitIdentity,
+  recordKnowledge:recordMiniSearchKnowledge,
   candidates:suggestionCandidates, remove:removeSuggestion };
 
 document.addEventListener('DOMContentLoaded', () => {

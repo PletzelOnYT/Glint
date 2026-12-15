@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "useDefineForClassFields": true,
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@/*": ["./client/*"],
+      "@/modules/*": ["./client/modules/*"],
+      "@/components/*": ["./client/components/*"],
+      "@/hooks/*": ["./client/hooks/*"],
+      "@shared/*": ["./shared/*"],
+      "@root/*": ["./*"]
+    },
+    "types": ["vitest/globals"]
+  },
+  "include": ["client", "shared", "test"]
+}

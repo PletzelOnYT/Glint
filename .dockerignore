@@ -12,6 +12,8 @@ replit.nix
 
 # Keep local dependencies, credentials and build artifacts out of images
 node_modules
+vendor/MiniSearch/node_modules
+vendor/MiniSearch/client/dist
 .git
 .env
 .env.*

@@ -23,7 +23,8 @@ test('counted prefix heads cover common completed-word contexts', () => {
 });
 function context() {
   const storage = new Map();
-  const localStorage = { getItem:key=>storage.get(key)||null, setItem:(key,value)=>storage.set(key,value) };
+  const localStorage = { getItem:key=>storage.get(key)||null,
+    setItem:(key,value)=>storage.set(key,value), removeItem:key=>storage.delete(key) };
   const window = { tabs:{}, dispatchEvent() {} };
   const sandbox = vm.createContext({ window, localStorage, CustomEvent:class{}, Date, Object, URL,
     document:{addEventListener(){} } });
@@ -47,6 +48,31 @@ test('preferences persist and history is ranked without leaking into disabled so
   assert.equal(window.glintSuggestions.getPreferences().ai,true);
   assert.equal(window.glintSuggestions.getPreferences().web,false);
   assert.ok(storage.has('glint_suggestion_preferences'));
+});
+test('MiniSearch is the default without replacing an explicit saved engine', () => {
+  const {window,storage}=context();
+  assert.equal(window.glintSearchEngines.getDefaultId(),'minisearch');
+  assert.equal(window.glintSearchEngines.getCatalog()[0].name,'MiniSearch');
+  assert.equal(window.glintSearchEngines.resolveUrl('blue sky'),'glint://search?q=blue%20sky');
+  assert.equal(window.glintSearchEngines.extractQuery('glint://search?q=blue%20sky')?.query,'blue sky');
+  storage.set('glint_search_engine','google');
+  assert.equal(window.glintSearchEngines.getDefaultId(),'google');
+  assert.equal(window.glintSearchEngines.resolveUrl('blue sky'),'https://www.google.com/search?q=blue%20sky');
+});
+test('MiniSearch result knowledge is local, optional, and erased when disabled', () => {
+  const {window,storage}=context();
+  window.glintSuggestions.recordKnowledge('climate', [{title:'Climate change science',url:'https://example.org'}]);
+  assert.equal(storage.has('glint_minisearch_knowledge'),false);
+  window.glintSuggestions.setPreference('minisearchKnowledge',true);
+  window.glintSuggestions.recordKnowledge('climate', [{title:'Climate change science',url:'https://example.org'}]);
+  assert.ok(window.glintSuggestions.candidates('climate').some(item=>
+    item.text==='Climate change science' && item.source==='minisearch'));
+  window.glintSuggestions.recordKnowledge('how do solar panels work',
+    [{title:'Photovoltaic effect explained',url:'https://example.org/solar'}]);
+  assert.ok(window.glintSuggestions.candidates('how do solar').some(item=>
+    item.text==='Photovoltaic effect explained'));
+  window.glintSuggestions.setPreference('minisearchKnowledge',false);
+  assert.equal(storage.has('glint_minisearch_knowledge'),false);
 });
 test('recognized search URLs display decoded queries and retain their destinations', () => {
   const {window}=context();

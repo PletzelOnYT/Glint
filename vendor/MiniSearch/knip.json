@@ -1,0 +1,15 @@
+{
+  "ignoreDependencies": [
+    "postcss",
+    "postcss-preset-mantine",
+    "postcss-simple-vars",
+    "globals"
+  ],
+  "ignoreFiles": [
+    "client/postcss.config.cjs",
+    "vitest.integration.config.ts",
+    "vitest.eval.config.ts",
+    "scripts/npm-bundle-overlay.cjs",
+    "scripts/wllama-bench/bench.ts"
+  ]
+}

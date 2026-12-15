@@ -93,10 +93,11 @@ export function bumpVersion(projectRoot, type, notes, approved = false) {
   }
   const readmePath = path.join(projectRoot, 'README.md');
   const readme = existsSync(readmePath) ? readFileSync(readmePath, 'utf8') : null;
+  const versionToken = new RegExp(`(?<![0-9.])${previousVersion.version.replaceAll('.', '\\.')}(?![0-9.])`, 'g');
   const updatedReadme = readme?.replace(
     /(<!-- glint-release:start -->)[\s\S]*?(<!-- glint-release:end -->)/,
     block => block.replaceAll(previousVersion.build, version.build)
-      .replaceAll(previousVersion.version, version.version)
+      .replace(versionToken, version.version)
       .replaceAll(previousVersion.releaseChannel, version.releaseChannel)
   );
   for (const [name, data] of writes) write(path.join(projectRoot, name), data);

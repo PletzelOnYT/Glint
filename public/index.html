@@ -76,6 +76,7 @@
   <script src="js/tabs/tab-management.js" defer></script>
 
   <script src="js/settings/search-engines.js" defer></script>
+  <script src="js/minisearch-integration.js" defer></script>
   <script src="js/settings/settings.js" defer></script>
   <script src="js/navigation/navigation.js" defer></script>
   <script src="js/suggestion-guardrails.js" defer></script>
@@ -173,6 +174,7 @@
       </div>
 
       <div id="internal-page" class="internal-page" hidden></div>
+      <div id="minisearch-frames-container" hidden></div>
       <div id="proxy-frames-container"></div>
     </div>
   </div>
@@ -192,6 +194,10 @@
     <div class="menu-divider"></div>
 
     <div class="menu-label">Search</div>
+    <div class="menu-item search-option" data-engine="minisearch">
+      <input type="radio" id="dropdown-minisearch" name="dropdown-search-engine" value="minisearch">
+      <label for="dropdown-minisearch">MiniSearch</label>
+    </div>
     <div class="menu-item search-option" data-engine="google">
       <input type="radio" id="dropdown-google" name="dropdown-search-engine" value="google">
       <label for="dropdown-google">Google</label>

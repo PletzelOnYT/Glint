@@ -279,6 +279,26 @@ export function generateAboutArtifacts({
       };
     });
 
+  const miniSearchRoot = path.join(root, 'vendor', 'MiniSearch');
+  const miniSearchPackage = path.join(miniSearchRoot, 'package.json');
+  const miniSearchLicense = path.join(miniSearchRoot, 'license.txt');
+  if (existsSync(miniSearchPackage) && existsSync(miniSearchLicense)) {
+    const upstream = readJson(miniSearchPackage);
+    const licenseText = readFileSync(miniSearchLicense, 'utf8').trim();
+    dependencies.push({
+      name: 'MiniSearch',
+      version: upstream.version,
+      lockfileVersion: null,
+      license: 'Apache-2.0',
+      licenseUrl: getSpdxUrl('Apache-2.0'),
+      repository: 'https://github.com/felladrin/MiniSearch',
+      licenseFiles: [{ file: 'vendor/MiniSearch/license.txt', text: licenseText }],
+      licenseText,
+      licenseTextSource: 'vendor/MiniSearch/license.txt',
+      notices: []
+    });
+  }
+
   const licenseTextsByFamily = new Map();
   for (const dependency of dependencies) {
     const family = licenseFamily(dependency.license);

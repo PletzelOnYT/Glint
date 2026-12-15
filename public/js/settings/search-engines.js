@@ -1,8 +1,15 @@
 const SEARCH_ENGINE_PREFERENCE_KEY = 'glint_search_engine';
 const CUSTOM_SEARCH_ENGINES_KEY = 'glint_custom_search_engines';
-const DEFAULT_SEARCH_ENGINE_ID = 'duckduckgo';
+const DEFAULT_SEARCH_ENGINE_ID = 'minisearch';
 
 const BUILTIN_SEARCH_ENGINES = [
+  {
+    id: 'minisearch',
+    name: 'MiniSearch',
+    shortcut: '',
+    searchUrl: 'glint://search?q=%s',
+    iconUrl: '/minisearch/favicon.svg'
+  },
   {
     id: 'google',
     name: 'Google',
@@ -196,6 +203,9 @@ function setDefaultSearchEngine(id) {
 }
 
 function formatSearchUrl(searchUrl, query) {
+  if (searchUrl === 'glint://search?q=%s') {
+    return `glint://search?q=${encodeURIComponent(query)}`;
+  }
   if (!isValidSearchUrlTemplate(searchUrl)) {
     console.error('Invalid search URL template:', searchUrl);
     return null;
@@ -206,6 +216,12 @@ function formatSearchUrl(searchUrl, query) {
 function extractGlintSearchQuery(address) {
   let visited;
   try { visited = new URL(address); } catch { return null; }
+  if (visited.protocol === 'glint:' && visited.hostname === 'search' &&
+      visited.searchParams.has('q')) {
+    const query = visited.searchParams.get('q')?.trim();
+    return query && query.length <= 500
+      ? { query, destinationUrl: visited.href, engineId: 'minisearch' } : null;
+  }
   if (!['http:', 'https:'].includes(visited.protocol)) return null;
   const marker = 'GlintSearchPlaceholder';
   for (const engine of getSearchEngineCatalog()) {

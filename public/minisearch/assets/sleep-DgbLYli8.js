@@ -1,0 +1,1 @@
+async function e(e){return new Promise(t=>{setTimeout(t,e)})}function t(){return e(0)}export{t as n,e as t};

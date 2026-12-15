@@ -10,6 +10,7 @@ import path from "node:path";
 import { scramjetPath } from "@mercuryworkshop/scramjet/path";
 import { controllerPath } from "@mercuryworkshop/scramjet-controller/path";
 import { generateAboutArtifacts } from './about-metadata.js';
+import { registerMiniSearchProxy } from './minisearch-proxy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -63,6 +64,8 @@ const fastify = Fastify({
 	keepAliveTimeout: 30000,
 	connectionTimeout: 30000
 });
+
+registerMiniSearchProxy(fastify);
 
 fastify.addHook("onSend", async (request, reply, payload) => {
 	const pathname = request.url.split("?", 1)[0];

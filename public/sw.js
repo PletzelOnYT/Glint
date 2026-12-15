@@ -1,6 +1,6 @@
 importScripts('/controller/controller.sw.js');
 
-const CACHE_VERSION = 'glint-v28';
+const CACHE_VERSION = 'glint-v29';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -22,6 +22,7 @@ const STATIC_ASSETS = [
   '/js/settings/settings.js',
   '/js/search.js',
   '/js/search-suggestions.js',
+  '/js/minisearch-integration.js',
   '/js/suggestion-guardrails.js',
   '/js/search-suggestions-worker.js',
   '/js/options.js',
@@ -93,6 +94,15 @@ function isStaticAsset(url) {
 
 async function handleRequest(event) {
   const url = new URL(event.request.url);
+
+  // MiniSearch runs as a native same-origin page. Its bundled client and API
+  // must never pass through Scramjet's external-site routing.
+  if (url.origin === self.location.origin &&
+      (url.pathname.startsWith('/minisearch/') ||
+       ['/api/config', '/api/validate-access-key', '/search/text', '/search/images',
+        '/status', '/thumbnail', '/page-content', '/inference'].includes(url.pathname))) {
+    return fetch(event.request);
+  }
 
   // Model ranges and compressed assets must reach the app server unchanged.
   // Scramjet may otherwise treat .gz/.bin requests as proxied navigation.

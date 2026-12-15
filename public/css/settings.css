@@ -57,6 +57,29 @@ body:has(.internal-page-active) {
   display: none;
 }
 
+#minisearch-frames-container {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-content);
+}
+
+#minisearch-frames-container[hidden],
+.minisearch-frame[hidden] { display: none; }
+
+.minisearch-frame {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: var(--bg-content);
+}
+
 .settings-shell {
   --settings-sidebar-width: 266px;
   --settings-main-basis: calc(680px / 0.96);

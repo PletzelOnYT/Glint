@@ -1,14 +1,17 @@
-version: '3.8'
-
 services:
   app:
     build: .
+    depends_on:
+      minisearch:
+        condition: service_healthy
     ports:
       - "8081:8081"
     environment:
       - NODE_ENV=production
       - PORT=8081
       - HOST=0.0.0.0
+      - MINISEARCH_BACKEND_HOST=minisearch
+      - MINISEARCH_BACKEND_PORT=7860
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--spider", "http://localhost:8081"]
@@ -18,17 +21,33 @@ services:
 
   # Development service with hot reload
   dev:
+    profiles: [dev]
     build: .
+    depends_on:
+      minisearch:
+        condition: service_healthy
     ports:
       - "8081:8081"
     environment:
       - NODE_ENV=development
       - PORT=8081
       - HOST=0.0.0.0
+      - MINISEARCH_BACKEND_HOST=minisearch
+      - MINISEARCH_BACKEND_PORT=7860
     volumes:
       - .:/app
       - /app/node_modules
     command: pnpm dev
+
+  minisearch:
+    image: ghcr.io/felladrin/minisearch@sha256:71f15d5eaab74b726c7aea91d183957c6b3d91b30bf40b0685dd7f5838091a92
+    environment:
+      - PORT=7860
+      - HOST=0.0.0.0
+      - PARENT_WINDOW_ORIGINS=
+    expose:
+      - "7860"
+    restart: unless-stopped
 
 networks:
   default:
