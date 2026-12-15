@@ -7,7 +7,7 @@
 
 <!-- glint-release:start -->
 <p align="center">
-  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.14.3-blue" alt="Version 2.14.3"></a>
+  <a href="public/version.json"><img src="https://img.shields.io/badge/version-2.15.0-blue" alt="Version 2.15.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License AGPL-3.0"></a>
   <a href="public/version.json"><img src="https://img.shields.io/badge/status-Development-orange" alt="Development status"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Node.js-%3E%3D22.12.0-339933" alt="Node.js 22.12.0 or newer"></a>
@@ -20,7 +20,7 @@
   <a href="public/version.json">Version metadata</a>
 </p>
 
-Glint runs inside your existing browser and uses a Node.js server. The current version is **2.14.3**, on the **Development** channel, with build identifier **`2.14.3-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
+Glint runs inside your existing browser and uses a Node.js server. The current version is **2.15.0**, on the **Development** channel, with build identifier **`2.15.0-dev.1`**. Glint currently has no official public website; run your own instance using the instructions below.
 
 <!-- glint-release:end -->
 
@@ -29,6 +29,7 @@ Glint runs inside your existing browser and uses a Node.js server. The current v
 - **Chrome-inspired interface:** an address bar, navigation controls, multiple tabs, animated tab opening and closing, and drag-and-drop tab reordering. Tab order and saved tabs persist locally.
 - **Light and dark appearance:** switch themes in Settings; your preference is saved in the browser.
 - **MiniSearch by default:** search the web and images in a native `glint://search` tab. MiniSearch provides result ranking, citations, follow-up questions, optional browser-side AI models, local history, analytics, and result caching. Web requests use the private MiniSearch/SearXNG backend; AI inference defaults to the user's browser. [Integration details](docs/minisearch-integration.md).
+- **Optional Glint Server AI:** MiniSearch can run answers on the Glint host after the user connects with an owner-issued API key. Each key has a persistent daily quota; browser-side AI remains available. [Setup and privacy details](docs/glint-ai-server.md).
 - **Search engine management:** choose MiniSearch, Google, Bing, DuckDuckGo, Yahoo, Brave Search, Startpage, or Ecosia. Add, edit, and remove custom engines with a keyword shortcut and a search URL containing `%s`. Existing engine choices are preserved.
 - **Built-in settings pages:** navigate with `glint://` URLs inside Glint. An identity button and popup identify internal pages.
 - **About and technical information:** view the installed version, release channel, build identifier and date, host browser, runtime, and engine details. When live server metadata is unavailable, generated build information is labeled as such.
@@ -106,6 +107,11 @@ pnpm run build
 | `pnpm run check:version` | Validate application versions, build identifiers, and changelog consistency. |
 | `pnpm run test:version` | Run versioning and About-metadata tests. |
 | `pnpm run test:suggestions` | Run local suggestion and model fallback tests. |
+| `pnpm run test:ai` | Run Glint Server authentication, session, and quota tests. |
+| `npm run ai:generate-key` | Create a new Glint Server AI key; see [key setup](docs/glint-ai-server.md). |
+| `npm run ai:list-keys` | List key status and usage without revealing secrets. |
+| `npm run ai:revoke-key -- key_id` | Revoke a key and its active sessions. |
+| `npm run ai:status` | Inspect credentials and model service state. |
 | `pnpm run generate:about` | Generate runtime, build-date, and dependency-license metadata. |
 | `pnpm run build` | Validate version metadata and generate About artifacts. |
 | `npm run build:minisearch` | Rebuild the bundled MiniSearch browser client from the pinned source; installs its development dependencies on first run. |

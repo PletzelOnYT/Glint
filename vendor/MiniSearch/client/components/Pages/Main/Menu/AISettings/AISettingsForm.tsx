@@ -10,6 +10,7 @@ import { settingsPubSub } from "@/modules/pubSub";
 import { getInferenceTypes } from "@/modules/settings";
 
 import { BrowserSettings } from "./components/BrowserSettings";
+import { GlintServerSettings } from "./components/GlintServerSettings";
 import { HordeSettings } from "./components/HordeSettings";
 import { OpenAISettings } from "./components/OpenAISettings";
 import { SystemPromptInput } from "./components/SystemPromptInput";
@@ -127,6 +128,8 @@ export default function AISettingsForm() {
           {form.values.inferenceType === "browser" && (
             <BrowserSettings form={form} />
           )}
+
+          {form.values.inferenceType === "glint-server" && <GlintServerSettings />}
 
           <SystemPromptInput form={form} />
 

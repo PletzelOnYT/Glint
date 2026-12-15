@@ -69,7 +69,7 @@ type InferenceStrategy = {
   ) => Promise<string>;
 };
 
-type InferenceType = "openai" | "internal" | "horde" | "browser";
+type InferenceType = "openai" | "internal" | "horde" | "browser" | "glint-server";
 
 // Lazy thunks — only the selected backend is loaded.
 const inferenceStrategyLoaders: Record<
@@ -91,6 +91,11 @@ const inferenceStrategyLoaders: Record<
       generateText: generateTextWithInternalApi,
       generateChat: generateChatWithInternalApi,
     };
+  },
+  "glint-server": async () => {
+    const { generateTextWithGlintServer, generateChatWithGlintServer } =
+      await import("./textGenerationWithInternalApi");
+    return { generateText: generateTextWithGlintServer, generateChat: generateChatWithGlintServer };
   },
   horde: async () => {
     const { generateTextWithHorde, generateChatWithHorde } =
@@ -134,6 +139,8 @@ function getCurrentModelName(): string {
       return "AI Horde";
     case "internal":
       return "Internal API";
+    case "glint-server":
+      return "Glint Server";
     case "browser":
       return settings.wllamaModelId || "Wllama";
     default:

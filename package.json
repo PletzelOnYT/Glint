@@ -1,6 +1,6 @@
 {
   "name": "glint",
-  "version": "2.14.3",
+  "version": "2.15.0",
   "description": "Scramjet-powered web proxy",
   "type": "module",
   "author": "",
@@ -20,7 +20,12 @@
     "build": "npm run check:version && npm run generate:about",
     "build:minisearch": "node scripts/build-minisearch.mjs",
     "test:version": "node --test tests/version.test.js",
-    "test:suggestions": "node --test tests/suggestions.test.js tests/suggestion-guardrails.test.js"
+    "test:suggestions": "node --test tests/suggestions.test.js tests/suggestion-guardrails.test.js",
+    "test:ai": "node --test tests/glint-ai.test.js",
+    "ai:generate-key": "node scripts/glint-ai.js generate-key",
+    "ai:list-keys": "node scripts/glint-ai.js list-keys",
+    "ai:revoke-key": "node scripts/glint-ai.js revoke-key",
+    "ai:status": "node scripts/glint-ai.js status"
   },
   "keywords": [
     "proxy",
@@ -34,6 +39,7 @@
     "@mercuryworkshop/scramjet": "2.1.0",
     "@mercuryworkshop/scramjet-controller": "0.1.0",
     "@mercuryworkshop/wisp-js": "0.5.4",
-    "fastify": "^5.0.0"
+    "fastify": "^5.0.0",
+    "node-llama-cpp": "3.22.4"
   }
 }

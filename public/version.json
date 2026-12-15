@@ -1,24 +1,24 @@
 {
   "name": "Glint",
-  "version": "2.14.3",
+  "version": "2.15.0",
   "releaseChannel": "Development",
-  "build": "2.14.3-dev.1",
+  "build": "2.15.0-dev.1",
   "schemaVersion": 2,
   "proxyEngine": "Scramjet",
   "transportEngine": "Epoxy / Wisp",
   "serverRuntime": "Node.js",
-  "serverRuntimeRequirement": ">=20.0.0 <21.0.0",
-  "declaredProjectLicense": "GPL-3.0-or-later",
+  "serverRuntimeRequirement": ">=22.12.0",
+  "declaredProjectLicense": "AGPL-3.0",
   "declaredDependencies": {
-    "fastify": "^5.0.0",
-    "@fastify/static": "^8.0.2",
     "@fastify/compress": "^8.3.1",
     "@fastify/rate-limit": "^9.1.0",
-    "@mercuryworkshop/bare-mux": "^2.1.6",
-    "@mercuryworkshop/epoxy-transport": "^2.1.25",
-    "@tomphttp/bare-server-node": "^2.0.5",
-    "wisp-server-node": "^1.1.7",
-    "ws": "^8.18.0"
+    "@fastify/static": "^8.0.2",
+    "@mercuryworkshop/epoxy-transport": "3.0.2",
+    "@mercuryworkshop/scramjet": "2.1.0",
+    "@mercuryworkshop/scramjet-controller": "0.1.0",
+    "@mercuryworkshop/wisp-js": "0.5.4",
+    "fastify": "^5.0.0",
+    "node-llama-cpp": "3.22.4"
   },
-  "repository": "https://github.com/PletzelOnYT/PletzelGo"
+  "repository": "https://github.com/PletzelOnYT/Glint"
 }

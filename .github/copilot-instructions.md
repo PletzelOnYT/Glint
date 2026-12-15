@@ -82,3 +82,18 @@ query, avoid sending saved searches or browsing history, rate-limit requests,
 and cancel stale lookups. Apply suggestion safety checks to every source while
 preserving the user's exact typed text. Glint's development server reuses port
 8081; the Web Worker needs no separate AI server port.
+
+# MiniSearch Glint Server AI
+
+MiniSearch's optional Glint Server processing location is separate from
+Glinter autocomplete. It sends AI prompts and search-result context to Glint's
+host only after the user selects it and authenticates. Preserve MiniSearch's
+browser, remote API, AI Horde, and upstream internal processing choices.
+Keep model files and credential data outside the public tree and Git. Store
+only API-key verifiers, use HttpOnly sessions, check origins, and enforce every
+inference request's persistent per-key UTC daily quota before generation.
+The default is 100 admitted requests per key per day. Do not expose raw keys,
+prompts, or another user's usage. Keep inference on the existing public port
+8081, with no publicly reachable model worker. Run `npm run test:ai`, rebuild
+MiniSearch's client after editing its vendored source, and verify a real model
+response before releasing changes to this path. See `docs/glint-ai-server.md`.

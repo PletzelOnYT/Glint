@@ -46,6 +46,7 @@ const pageContentTokenBudgetRatio = 0.35;
  */
 export async function getEffectiveContextSize() {
   const { inferenceType, openAiContextLength } = getSettings();
+  if (inferenceType === "glint-server") return 4096;
   if (inferenceType === "internal") {
     return (await getConfig()).internalApiContextLength;
   }

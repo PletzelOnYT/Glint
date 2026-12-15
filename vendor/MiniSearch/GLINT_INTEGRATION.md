@@ -15,12 +15,23 @@ Glint-specific modifications are marked in the changed source files:
 - `client/modules/parentWindow.ts`: send same-origin navigation messages.
 - `client/index.tsx`: offer public result titles to Glint for optional local
   Glinter suggestions.
+- `client/modules/settings.ts`, `textGeneration.ts`,
+  `textGenerationWithInternalApi.ts`, and `textGenerationUtilities.ts`: add the
+  Glint Server location and send its prompts to Glint's authenticated local
+  inference endpoint while preserving upstream inference options.
+- `client/components/Pages/Main/Menu/AISettings/`: show Glint Server key
+  connection, real model status, and per-key daily usage.
 
 Glint serves the compiled client from `public/minisearch/` and proxies
 MiniSearch's API through port 8081 to a private backend. The backend image is
 pinned to the same upstream commit by digest in `docker-compose.yml`; it
 includes MiniSearch's SearXNG service and search reranker. No user query or
 browser AI model is added to Glint's server logs by this integration.
+
+The optional Glint Server backend, credentials, quotas, and local model runtime
+are Glint-specific code under `src/glint-ai/`. Its setup and privacy behavior
+are documented in [Glint Server AI](../../docs/glint-ai-server.md). Upstream
+MiniSearch's `/inference` option remains routed to its original backend.
 
 Rebuild the client after source updates with `npm run build:minisearch` from
 Glint's root. Review MiniSearch's own changelog and dependency licenses before

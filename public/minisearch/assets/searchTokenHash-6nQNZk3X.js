@@ -1,1 +1,0 @@
-import{n as e,t}from"./argon2-pnMOcyqz.js";import{Dt as n,Z as r,p as i}from"./pubSub-C_w5Y3AA.js";import{t as a}from"./logEntries-o_av4Km2.js";async function o(){let{searchToken:o}=await n(),s=i();try{if(await e(o,s))return a(`Using cached search token hash`),s}catch{}let c=await t(o);return r(c),a(`New search token hash generated`),c}export{o as t};

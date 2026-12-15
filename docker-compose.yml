@@ -12,9 +12,12 @@ services:
       - HOST=0.0.0.0
       - MINISEARCH_BACKEND_HOST=minisearch
       - MINISEARCH_BACKEND_PORT=7860
+      - GLINT_AI_DATA_DIR=/var/lib/glint-ai
+    volumes:
+      - glint_ai_data:/var/lib/glint-ai
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--spider", "http://127.0.0.1:8081"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -34,9 +37,11 @@ services:
       - HOST=0.0.0.0
       - MINISEARCH_BACKEND_HOST=minisearch
       - MINISEARCH_BACKEND_PORT=7860
+      - GLINT_AI_DATA_DIR=/var/lib/glint-ai
     volumes:
       - .:/app
       - /app/node_modules
+      - glint_ai_data:/var/lib/glint-ai
     command: pnpm dev
 
   minisearch:
@@ -52,3 +57,6 @@ services:
 networks:
   default:
     name: ultraviolet
+
+volumes:
+  glint_ai_data:

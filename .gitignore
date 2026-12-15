@@ -58,3 +58,4 @@ Thumbs.db
 *.pem
 *.key
 .pnpm-store/
+.data/

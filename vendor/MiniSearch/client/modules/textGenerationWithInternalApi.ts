@@ -44,6 +44,29 @@ export async function generateTextWithInternalApi(signal?: AbortSignal) {
   return streamedMessage;
 }
 
+export async function generateTextWithGlintServer(signal?: AbortSignal) {
+  await canStartResponding(signal);
+  updateTextGenerationState("preparingToGenerate");
+  const messages = getDefaultChatMessages(await getFormattedSearchResults(true));
+  let generating = false;
+  const result = await processStreamResponse(messages, message => {
+    if (!generating) {
+      generating = true;
+      updateTextGenerationState("generating");
+    }
+    updateResponse(message);
+  },
+    "Generation interrupted", signal, "/glint-ai/inference");
+  updateResponse(result);
+  return result;
+}
+
+export async function generateChatWithGlintServer(
+  messages: ChatMessage[], onUpdate: (partialResponse: string) => void, signal?: AbortSignal,
+) {
+  return processStreamResponse(messages, onUpdate, "Chat generation interrupted", signal, "/glint-ai/inference");
+}
+
 export async function generateChatWithInternalApi(
   messages: ChatMessage[],
   onUpdate: (partialResponse: string) => void,
@@ -70,6 +93,7 @@ async function processStreamResponse(
   onChunk: (message: string) => void,
   interruptedMessage: string,
   callerSignal?: AbortSignal,
+  endpoint = "/inference",
 ): Promise<string> {
   const controller = new AbortController();
   const { signal } = controller;
@@ -88,9 +112,11 @@ async function processStreamResponse(
   let completed = false;
 
   try {
-    const inferenceUrl = new URL("/inference", self.location.origin);
-    const token = await getSearchTokenHash();
-    inferenceUrl.searchParams.set("token", token);
+    const inferenceUrl = new URL(endpoint, self.location.origin);
+    if (endpoint === "/inference") {
+      const token = await getSearchTokenHash();
+      inferenceUrl.searchParams.set("token", token);
+    }
 
     const response = await fetch(inferenceUrl.toString(), {
       method: "POST",
@@ -105,7 +131,9 @@ async function processStreamResponse(
     });
 
     if (!response.ok || !response.body) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      if (endpoint === "/inference") throw new Error(`HTTP error! status: ${response.status}`);
+      const failure = await response.json().catch(() => null) as { error?: string } | null;
+      throw new ChatGenerationError(failure?.error || `AI request failed (HTTP ${response.status}).`);
     }
 
     reader = response.body.getReader();

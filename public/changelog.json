@@ -3,6 +3,24 @@
   "entries": [
     {
       "releaseDate": "2026-12-15",
+      "added": [
+        "Add an opt-in Glint Server AI Processing Location to MiniSearch while retaining browser, remote API, AI Horde, and upstream internal choices.",
+        "Run a pinned, quantized Qwen2.5-0.5B-Instruct model on the Glint host with a cached download and CPU fallback through node-llama-cpp.",
+        "Add owner CLI commands for random AI access keys, key listing and revocation, and service status, backed by private SQLite credentials and independent UTC daily quotas."
+      ],
+      "improvements": [
+        "Exchange owner-issued keys for HttpOnly sessions, validate request origins, cap request sizes and concurrency, enforce persistent per-key daily limits, and report actual model and quota status in MiniSearch.",
+        "Keep MiniSearch's search retrieval and other AI locations available through the existing port 8081, and document host-side processing, privacy, model licensing, deployment, and key rotation."
+      ],
+      "bugFixes": [
+        "Show MiniSearch's AI answer section after AI is enabled in Settings even when its first-use prompt has not been dismissed."
+      ],
+      "version": "2.15.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-15",
       "added": [],
       "improvements": [],
       "bugFixes": [

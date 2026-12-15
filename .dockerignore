@@ -26,6 +26,7 @@ vendor/MiniSearch/client/dist
 .cache
 .npm
 .pnpm-store
+.data
 .vscode
 public/licenses.json
 public/runtime-metadata.json

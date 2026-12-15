@@ -162,6 +162,7 @@ const coreInferenceTypes = [
   { value: "browser", label: "In the browser" },
   { value: "openai", label: "Remote server (OpenAI-compatible API)" },
   { value: "horde", label: "AI Horde" },
+  { value: "glint-server", label: "Glint Server" },
 ] as const;
 
 export function getInferenceTypes(config: ServerConfig) {

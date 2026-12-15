@@ -58,7 +58,7 @@ export default function MainPage() {
               updateQuery={updateQuery}
               additionalButtons={<MenuButton onSearchSelect={restoreSearch} />}
             />
-            {settings.showEnableAiResponsePrompt && (
+            {settings.showEnableAiResponsePrompt && !settings.enableAiResponse && (
               <Suspense>
                 <EnableAiResponsePrompt
                   onAccept={() => {
@@ -79,7 +79,7 @@ export default function MainPage() {
                 />
               </Suspense>
             )}
-            {!settings.showEnableAiResponsePrompt &&
+            {(!settings.showEnableAiResponsePrompt || settings.enableAiResponse) &&
               textGenerationState !== "idle" && (
                 <Suspense>
                   <AiResponseSection />
