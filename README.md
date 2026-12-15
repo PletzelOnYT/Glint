@@ -1,16 +1,6 @@
 <div align="center">
-  <img
-    src="https://raw.githubusercontent.com/PletzelOnYT/Glint/main/public/images/logo-light.png#gh-dark-mode-only"
-    alt="Glint logo"
-    width="112"
-    height="112"
-  >
-  <img
-    src="https://raw.githubusercontent.com/PletzelOnYT/Glint/main/public/images/logo.png#gh-light-mode-only"
-    alt="Glint logo"
-    width="112"
-    height="112"
-  >
+  <img src="public/images/logo-light.png#gh-dark-mode-only" alt="Glint logo" width="112" height="112">
+  <img src="public/images/logo.png#gh-light-mode-only" alt="Glint logo" width="112" height="112">
   <h1>Glint</h1>
   <p>A self-hosted, browser-style web app powered by Scramjet, with tabs, customizable search, and built-in settings.</p>
 </div>
