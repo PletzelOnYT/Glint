@@ -108,8 +108,18 @@ export async function handleTokenVerification(
   request?: IncomingMessage,
   options?: { limiter?: RateLimiterMemory },
 ): Promise<{ shouldContinue: boolean }> {
+  // Colab's public port proxy can consume a query parameter named
+  // "token" before it reaches this server. Prefer the same-origin header used
+  // by the browser client, while keeping query-token support for older clients
+  // and direct image URLs.
+  const headerValue = request?.headers["x-minisearch-token"];
+  const headerToken = Array.isArray(headerValue)
+    ? (headerValue[0] ?? null)
+    : typeof headerValue === "string"
+      ? headerValue
+      : null;
   const result = await verifyTokenAndRateLimit(
-    token,
+    token ?? headerToken,
     request,
     options?.limiter,
   );
