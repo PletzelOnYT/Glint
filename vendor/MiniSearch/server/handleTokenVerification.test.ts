@@ -96,6 +96,21 @@ describe("handleTokenVerification", () => {
     vi.clearAllMocks();
   });
 
+  it("accepts the MiniSearch header when a proxy removes the query token", async () => {
+    verifyMock.mockResolvedValue({ isAuthorized: true });
+    const response = makeResponse();
+    const request = {
+      url: "/search/text?q=cats",
+      headers: { "x-minisearch-token": "header-token" },
+    } as IncomingMessage;
+
+    const outcome = await handleTokenVerification(null, response, request);
+
+    expect(verifyMock).toHaveBeenCalledWith("header-token", request, undefined);
+    expect(outcome.shouldContinue).toBe(true);
+    expect(response.end).not.toHaveBeenCalled();
+  });
+
   it("counts an authorized request under its surface and lets it through", async () => {
     const before = getAuthorizationStats();
 
