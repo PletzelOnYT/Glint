@@ -80,7 +80,7 @@ function publicThumbnailUrl(): string {
 }
 
 function requestUrlFor(thumbnailUrl: string): string {
-  return `/thumbnail?u=${encodeURIComponent(thumbnailUrl)}&token=abc`;
+  return `/thumbnail?u=${encodeURIComponent(thumbnailUrl)}&ms_auth=abc`;
 }
 
 /**
