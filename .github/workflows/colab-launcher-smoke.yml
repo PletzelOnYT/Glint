@@ -1,0 +1,80 @@
+name: Colab launcher smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Glint-Colab.ipynb"
+      - ".github/workflows/colab-launcher-smoke.yml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "vendor/MiniSearch/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: colab-launcher-smoke
+  cancel-in-progress: true
+
+jobs:
+  bootstrap-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out Glint
+        uses: actions/checkout@v4
+
+      - name: Install the same Node.js version as the Colab launcher
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.2"
+
+      - name: Validate the one-cell Colab notebook and bootstrap configuration
+        run: |
+          python3 - <<'PY'
+          import ast, json
+          from pathlib import Path
+
+          notebook = json.loads(Path("Glint-Colab.ipynb").read_text())
+          assert len(notebook["cells"]) == 1, "Expected exactly one code cell"
+          cell = notebook["cells"][0]
+          assert cell["cell_type"] == "code", "The only cell must be executable code"
+          source = "".join(cell["source"])
+          ast.parse(source)
+          assert 'NODE_VERSION = "v22.22.2"' in source
+          assert 'PNPM_VERSION = "9.12.2"' in source
+          assert "npm@12.0.2" not in source, "The failing npm 12 bootstrap must not return"
+          assert "docker compose" not in source.lower()
+          assert "proxyPort(8081)" in source
+          print("Notebook JSON, Python syntax, Node pin, pnpm pin, and no-Docker checks passed.")
+          PY
+
+      - name: Test the exact bundled-npm to pnpm installation
+        run: |
+          set -euxo pipefail
+          echo "Node: $(node --version)"
+          echo "Bundled npm: $(npm --version)"
+          test "$(node --version)" = "v22.22.2"
+          PREFIX="$RUNNER_TEMP/glint-npm-global"
+          rm -rf "$PREFIX"
+          npm install --global --prefix "$PREFIX" pnpm@9.12.2 --no-audit --no-fund
+          echo "$PREFIX/bin" >> "$GITHUB_PATH"
+          export PATH="$PREFIX/bin:$PATH"
+          test "$(pnpm --version)" = "9.12.2"
+          echo "Bundled npm successfully installed pnpm 9.12.2."
+
+      - name: Install Glint dependencies from the frozen lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Glint tests
+        run: |
+          npm run test:version
+          npm run test:ai
+          npm run test:suggestions
+
+      - name: Build the real MiniSearch client and Glint application
+        run: |
+          pnpm run build:minisearch
+          pnpm run build
