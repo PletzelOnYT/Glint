@@ -31,17 +31,31 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    Promise.all([
-      self.clients.claim(),
-      caches.keys().then((cacheNames) => Promise.all(
-        cacheNames
-          .filter((name) => name !== STATIC_CACHE)
-          .map((name) => caches.delete(name))
-      ))
-    ])
-  );
+  // Take control immediately. Removing old caches is housekeeping and must
+  // not delay the first usable Glint page.
+  event.waitUntil(self.clients.claim());
 });
+
+let oldCacheCleanupPromise = null;
+
+function cleanupOldCaches() {
+  if (!oldCacheCleanupPromise) {
+    oldCacheCleanupPromise = caches.keys().then((cacheNames) =>
+      Promise.all(
+        cacheNames
+          .filter((name) =>
+            (name.startsWith('glint-') || name.startsWith('pletzelgo-')) &&
+            name !== STATIC_CACHE
+          )
+          .map((name) => caches.delete(name))
+      )
+    ).catch((error) => {
+      oldCacheCleanupPromise = null;
+      throw error;
+    });
+  }
+  return oldCacheCleanupPromise;
+}
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'glint:activate') {
@@ -147,5 +161,9 @@ async function handleRequest(event) {
 }
 
 self.addEventListener('fetch', (event) => {
+  // Clean up an old version in the background without holding up this request.
+  event.waitUntil(cleanupOldCaches().catch((error) => {
+    console.debug('Deferred Glint cache cleanup failed:', error);
+  }));
   event.respondWith(handleRequest(event));
 });
