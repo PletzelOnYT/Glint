@@ -42,7 +42,7 @@ jobs:
           git -C "$SEARXNG_DIR" fetch --depth 1 origin 24d2ed53d4df3d2693700beae5c2db3a610e67e3
           git -C "$SEARXNG_DIR" checkout --detach FETCH_HEAD
           python -m pip install --no-cache-dir --upgrade --target "$SEARXNG_SITE" -r "$SEARXNG_DIR/requirements.txt" wheel setuptools pyyaml lxml
-          python -m pip install --no-cache-dir --target "$SEARXNG_SITE" --no-deps "$SEARXNG_DIR"
+          python -m pip install --no-cache-dir --no-build-isolation --target "$SEARXNG_SITE" --no-deps "$SEARXNG_DIR"
           cd "$SEARXNG_DIR"
           PYTHONPATH="$SEARXNG_SITE" python -c "import searx.webapp; print('Pinned SearXNG import passed on Python 3.13')"
 
