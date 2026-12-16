@@ -534,12 +534,16 @@ describe("Search Module", () => {
 
       expect(invalidateConfig).toHaveBeenCalledTimes(1);
       expect(mockFetch).toHaveBeenCalledTimes(2);
-      expect(mockFetch.mock.calls[0][0] as string).toContain(
-        "token=stale-token-hash",
-      );
-      expect(mockFetch.mock.calls[1][0] as string).toContain(
-        "token=fresh-token-hash",
-      );
+      expect(
+        new Headers((mockFetch.mock.calls[0][1] as RequestInit).headers).get(
+          "X-MiniSearch-Token",
+        ),
+      ).toBe("stale-token-hash");
+      expect(
+        new Headers((mockFetch.mock.calls[1][1] as RequestInit).headers).get(
+          "X-MiniSearch-Token",
+        ),
+      ).toBe("fresh-token-hash");
     });
 
     it("reports a second rejection instead of retrying again", async () => {
@@ -1049,7 +1053,7 @@ describe("Search Module", () => {
   });
 
   describe("URL Construction", () => {
-    it("should include the search token hash in the request URL", async () => {
+    it("should send the search token hash in a header, not the URL", async () => {
       mockFetchResponse([]);
 
       await searchModule.searchServiceInstance.performSearch<string[][]>(
@@ -1058,7 +1062,11 @@ describe("Search Module", () => {
       );
 
       const calledUrl = mockFetch.mock.calls[0][0] as string;
-      expect(calledUrl).toContain("token=mock-token-hash");
+      const requestInit = mockFetch.mock.calls[0][1] as RequestInit;
+      expect(calledUrl).not.toContain("token=");
+      expect(new Headers(requestInit.headers).get("X-MiniSearch-Token")).toBe(
+        "mock-token-hash",
+      );
     });
 
     it("should URL-encode special characters in the query", async () => {
