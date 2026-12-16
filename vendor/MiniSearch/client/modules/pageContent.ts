@@ -24,7 +24,6 @@ export async function fetchPageContents(
 
   const endpointUrl = new URL("/page-content", self.location.origin);
   endpointUrl.searchParams.set("q", query);
-  endpointUrl.searchParams.set("token", await getSearchTokenHash());
   for (const url of urls) endpointUrl.searchParams.append("url", url);
 
   const controller = new AbortController();
@@ -32,6 +31,9 @@ export async function fetchPageContents(
 
   try {
     const response = await fetch(endpointUrl.toString(), {
+      headers: {
+        "X-MiniSearch-Token": await getSearchTokenHash(),
+      },
       signal: controller.signal,
     });
 
