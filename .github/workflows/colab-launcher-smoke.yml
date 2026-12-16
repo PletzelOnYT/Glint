@@ -43,13 +43,13 @@ jobs:
           git -C "$SEARXNG_DIR" checkout --detach FETCH_HEAD
           python -m pip install --no-cache-dir --upgrade --target "$SEARXNG_SITE" -r "$SEARXNG_DIR/requirements.txt" wheel setuptools pyyaml lxml
           PYTHONPATH="$SEARXNG_SITE" python -m pip install --no-cache-dir --no-build-isolation --target "$SEARXNG_SITE" --no-deps "$SEARXNG_DIR"
-          SETTINGS_FILE="$RUNNER_TEMP/searxng-settings.yml"
+          export SETTINGS_FILE="$RUNNER_TEMP/searxng-settings.yml"
           python - <<'PY'
-          import secrets
+          import os, secrets
           from pathlib import Path
           settings = Path("vendor/MiniSearch/searxng-settings.yml").read_text()
           settings = settings.replace("ultrasecretkey", secrets.token_hex(32))
-          Path("$RUNNER_TEMP/searxng-settings.yml").write_text(settings)
+          Path(os.environ["SETTINGS_FILE"]).write_text(settings)
           PY
           cd "$SEARXNG_DIR"
           SEARXNG_SETTINGS_PATH="$SETTINGS_FILE" PYTHONPATH="$SEARXNG_SITE" python -c "import searx.webapp; print('Pinned SearXNG import passed on Python 3.13')"
