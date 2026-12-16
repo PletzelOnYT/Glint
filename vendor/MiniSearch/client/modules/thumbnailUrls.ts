@@ -32,7 +32,8 @@ export async function getThumbnailSrc(
 
   const endpointUrl = new URL("/thumbnail", self.location.origin);
   endpointUrl.searchParams.set("u", thumbnailUrl);
-  endpointUrl.searchParams.set("token", await getSearchToken());
+  // Avoid "token": Colab's public port proxy consumes that query key.
+  endpointUrl.searchParams.set("ms_auth", await getSearchToken());
 
   return endpointUrl.toString();
 }
