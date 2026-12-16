@@ -53,6 +53,23 @@ jobs:
           PY
           cd "$SEARXNG_DIR"
           SEARXNG_SETTINGS_PATH="$SETTINGS_FILE" PYTHONPATH="$SEARXNG_SITE" python -c "import searx.webapp; print('Pinned SearXNG import passed on Python 3.13')"
+          SEARXNG_SETTINGS_PATH="$SETTINGS_FILE" PYTHONPATH="$SEARXNG_SITE" python -m searx.webapp > "$RUNNER_TEMP/searxng.log" 2>&1 &
+          SEARXNG_PID=$!
+          trap 'kill "$SEARXNG_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8888/healthz | grep -q "OK"; then
+              echo "Pinned SearXNG server health check passed."
+              exit 0
+            fi
+            if ! kill -0 "$SEARXNG_PID" 2>/dev/null; then
+              cat "$RUNNER_TEMP/searxng.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/searxng.log"
+          echo "SearXNG did not become healthy on port 8888."
+          exit 1
 
       - name: Install the same Node.js version as the Colab launcher
         uses: actions/setup-node@v4
