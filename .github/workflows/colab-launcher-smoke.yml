@@ -26,6 +26,26 @@ jobs:
       - name: Check out Glint
         uses: actions/checkout@v4
 
+      - name: Set up the Colab Python version
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install and import the exact pinned SearXNG runtime without venv
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxml2-dev libxslt1-dev zlib1g-dev libffi-dev libssl-dev libjpeg-dev libmagic1
+          SEARXNG_DIR="$RUNNER_TEMP/searxng"
+          SEARXNG_SITE="$RUNNER_TEMP/searxng-python-packages"
+          git clone --filter=blob:none https://github.com/searxng/searxng.git "$SEARXNG_DIR"
+          git -C "$SEARXNG_DIR" fetch --depth 1 origin 24d2ed53d4df3d2693700beae5c2db3a610e67e3
+          git -C "$SEARXNG_DIR" checkout --detach FETCH_HEAD
+          python -m pip install --no-cache-dir --upgrade --target "$SEARXNG_SITE" -r "$SEARXNG_DIR/requirements.txt" wheel setuptools pyyaml lxml
+          python -m pip install --no-cache-dir --target "$SEARXNG_SITE" --no-deps "$SEARXNG_DIR"
+          cd "$SEARXNG_DIR"
+          PYTHONPATH="$SEARXNG_SITE" python -c "import searx.webapp; print('Pinned SearXNG import passed on Python 3.13')"
+
       - name: Install the same Node.js version as the Colab launcher
         uses: actions/setup-node@v4
         with:
