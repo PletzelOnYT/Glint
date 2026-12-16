@@ -113,13 +113,14 @@ export async function handleTokenVerification(
   // by the browser client, while keeping query-token support for older clients
   // and direct image URLs.
   const headerValue = request?.headers["x-minisearch-token"];
-  const headerToken = Array.isArray(headerValue)
-    ? (headerValue[0] ?? null)
-    : typeof headerValue === "string"
-      ? headerValue
-      : null;
+  let headerToken: string | null = null;
+  if (typeof headerValue === "string") {
+    headerToken = headerValue;
+  } else if (Array.isArray(headerValue)) {
+    headerToken = headerValue[0] ?? null;
+  }
   const result = await verifyTokenAndRateLimit(
-    token ?? headerToken,
+    headerToken ?? token,
     request,
     options?.limiter,
   );
