@@ -1,13 +1,46 @@
 importScripts('/controller/controller.sw.js');
 
-const CACHE_VERSION = 'glint-v30';
+const CACHE_VERSION = 'glint-v29';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
-// Do not precache the whole browser engine during service-worker installation.
-// In Colab, each request passes through a remote port proxy, and precaching the
-// Scramjet WASM plus dozens of scripts can delay activation for minutes.
-// Static assets are cached on first use by handleRequest() below.
-const STATIC_ASSETS = new Set(['/', '/index.html']);
+const STATIC_ASSETS = [
+  '/',
+  '/index.html',
+  '/css/styles.css',
+  '/css/settings.css',
+  '/images/logo.png',
+  '/images/favicon.png',
+  '/images/search-engines/google.ico',
+  '/images/search-engines/bing.ico',
+  '/images/search-engines/duckduckgo.ico',
+  '/images/search-engines/yahoo.ico',
+  '/images/search-engines/brave.svg',
+  '/images/search-engines/startpage.png',
+  '/images/search-engines/ecosia.ico',
+  '/js/main.js',
+  '/js/settings/search-engines.js',
+  '/js/settings/settings.js',
+  '/js/search.js',
+  '/js/search-suggestions.js',
+  '/js/minisearch-integration.js',
+  '/js/suggestion-guardrails.js',
+  '/js/search-suggestions-worker.js',
+  '/js/options.js',
+  '/js/utils/url-utils.js',
+  '/js/utils/favicon.js',
+  '/js/utils/proxy-frames.js',
+  '/js/tabs/tab-history.js',
+  '/js/tabs/tab-storage.js',
+  '/js/tabs/tab-dragging.js',
+  '/js/tabs/tab-management.js',
+  '/js/navigation/navigation.js',
+  '/scram/scramjet.js',
+  '/scram/scramjet.wasm',
+  '/controller/controller.api.js',
+  '/controller/controller.inject.js',
+  '/controller/controller.sw.js',
+  '/epoxy/index.mjs'
+];
 
 const AD_DOMAINS = new Set([
   'effectivegatecpm.com',
@@ -25,37 +58,25 @@ if (navigator.userAgent.includes('Firefox')) {
 }
 
 self.addEventListener('install', (event) => {
-  // Activate immediately. Large assets (including Scramjet WASM) are fetched
-  // only when actually needed and cached asynchronously by the fetch handler.
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil(
+    caches.open(STATIC_CACHE)
+      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
-  // Take control immediately. Removing old caches is housekeeping and must
-  // not delay the first usable Glint page.
-  event.waitUntil(self.clients.claim());
-});
-
-let oldCacheCleanupPromise = null;
-
-function cleanupOldCaches() {
-  if (!oldCacheCleanupPromise) {
-    oldCacheCleanupPromise = caches.keys().then((cacheNames) =>
-      Promise.all(
+  event.waitUntil(
+    Promise.all([
+      self.clients.claim(),
+      caches.keys().then((cacheNames) => Promise.all(
         cacheNames
-          .filter((name) =>
-            (name.startsWith('glint-') || name.startsWith('pletzelgo-')) &&
-            name !== STATIC_CACHE
-          )
+          .filter((name) => name !== STATIC_CACHE)
           .map((name) => caches.delete(name))
-      )
-    ).catch((error) => {
-      oldCacheCleanupPromise = null;
-      throw error;
-    });
-  }
-  return oldCacheCleanupPromise;
-}
+      ))
+    ])
+  );
+});
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'glint:activate') {
@@ -66,9 +87,9 @@ self.addEventListener('message', (event) => {
 });
 
 function isStaticAsset(url) {
-  return /\.(css|js|mjs|wasm|png|jpg|jpeg|gif|ico|woff2?|ttf|svg)$/i.test(url.pathname) ||
+  return /\.(css|js|mjs|png|jpg|jpeg|gif|ico|woff2?|ttf|svg)$/i.test(url.pathname) ||
     /^\/models\/(glinter-model|queries|topics|simple-topics|topic-popularity)\.json$/.test(url.pathname) ||
-    STATIC_ASSETS.has(url.pathname);
+    STATIC_ASSETS.includes(url.pathname);
 }
 
 async function handleRequest(event) {
@@ -161,9 +182,5 @@ async function handleRequest(event) {
 }
 
 self.addEventListener('fetch', (event) => {
-  // Clean up an old version in the background without holding up this request.
-  event.waitUntil(cleanupOldCaches().catch((error) => {
-    console.debug('Deferred Glint cache cleanup failed:', error);
-  }));
   event.respondWith(handleRequest(event));
 });
