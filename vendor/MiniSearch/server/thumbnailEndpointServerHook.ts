@@ -322,7 +322,7 @@ export function thumbnailEndpointServerHook<
       }
 
       const { shouldContinue } = await handleTokenVerification(
-        url.searchParams.get("token"),
+        url.searchParams.get("token") ?? url.searchParams.get("ms_auth"),
         response,
         request,
         { limiter: thumbnailRateLimiter },
