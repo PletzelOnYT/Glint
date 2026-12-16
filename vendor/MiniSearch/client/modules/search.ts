@@ -307,7 +307,6 @@ async function buildSearchUrl(
 ): Promise<URL> {
   const searchUrl = new URL(`/search/${endpoint}`, self.location.origin);
   searchUrl.searchParams.set("q", query);
-  searchUrl.searchParams.set("token", await getSearchTokenHash());
   if (limit) searchUrl.searchParams.set("limit", limit.toString());
   // Anytime sends no parameter at all, so an unfiltered search asks the server
   // for exactly what it asked before the filter existed. A search with no
@@ -359,6 +358,9 @@ async function attemptSearch<T>(searchUrl: URL): Promise<SearchAttempt<T>> {
 
   try {
     const response = await fetch(searchUrl.toString(), {
+      headers: {
+        "X-MiniSearch-Token": await getSearchTokenHash(),
+      },
       signal: controller.signal,
     });
 
