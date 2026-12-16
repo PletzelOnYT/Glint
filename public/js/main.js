@@ -1,3 +1,43 @@
+function waitForServiceWorker(worker, registration) {
+  if (worker.state === 'activated') return Promise.resolve();
+
+  return new Promise((resolve, reject) => {
+    let activationRequested = false;
+    const timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error('Timed out waiting for the service worker to activate'));
+    }, 15000);
+
+    const onStateChange = () => {
+      if (worker.state === 'activated') {
+        cleanup();
+        resolve();
+      } else if (worker.state === 'redundant') {
+        cleanup();
+        reject(new Error('The service worker became redundant before activation'));
+      } else if (worker.state === 'installed' &&
+          registration.waiting === worker && !activationRequested) {
+        activationRequested = true;
+        worker.postMessage({ type: 'glint:activate' });
+      }
+    };
+
+    const cleanup = () => {
+      clearTimeout(timeout);
+      worker.removeEventListener('statechange', onStateChange);
+      registration.removeEventListener('updatefound', onUpdateFound);
+    };
+
+    const onUpdateFound = () => {
+      registration.installing?.addEventListener('statechange', onStateChange);
+    };
+
+    worker.addEventListener('statechange', onStateChange);
+    registration.addEventListener('updatefound', onUpdateFound);
+    onStateChange();
+  });
+}
+
 function waitForServiceWorkerControl(registration) {
   if (navigator.serviceWorker.controller === registration.active) {
     return Promise.resolve(registration.active);
@@ -43,11 +83,16 @@ async function registerSW() {
     updateViaCache: 'none'
   });
 
-  // Use the currently active worker immediately. A newer worker can install
-  // and update in the background; startup must not wait for an update check.
-  // On a first visit, navigator.serviceWorker.ready waits for the initial
-  // worker to activate (the install handler is intentionally lightweight).
+  try {
+    await registration.update();
+  } catch (error) {
+    if (!registration.active) throw error;
+    console.warn('Could not check for a service worker update:', error);
+  }
+
   await navigator.serviceWorker.ready;
+  const installingWorker = registration.installing || registration.waiting;
+  if (installingWorker) await waitForServiceWorker(installingWorker, registration);
 
   if (!registration.active) {
     throw new Error('No active service worker is registered');
