@@ -39,7 +39,11 @@ describe("fetchPageContents", () => {
     const requestedUrl = getRequestedUrl();
     expect(requestedUrl.pathname).toBe("/page-content");
     expect(requestedUrl.searchParams.get("q")).toBe("cats");
-    expect(requestedUrl.searchParams.get("token")).toBe("token-hash");
+    expect(requestedUrl.searchParams.has("token")).toBe(false);
+    const requestInit = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(new Headers(requestInit.headers).get("X-MiniSearch-Token")).toBe(
+      "token-hash",
+    );
     expect(requestedUrl.searchParams.getAll("url")).toEqual([
       "https://a.example/",
       "https://b.example/",
