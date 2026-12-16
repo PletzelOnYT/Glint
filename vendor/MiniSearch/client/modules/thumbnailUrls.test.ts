@@ -31,7 +31,8 @@ describe("getThumbnailSrc", () => {
     const url = new URL(src as string);
     expect(url.pathname).toBe("/thumbnail");
     expect(url.searchParams.get("u")).toBe("https://thumbs.example.com/a.jpg");
-    expect(url.searchParams.get("token")).toBe("token-hash");
+    expect(url.searchParams.get("ms_auth")).toBe("token-hash");
+    expect(url.searchParams.has("token")).toBe(false);
   });
 
   it("computes the search token hash once and reuses it for the next thumbnail", async () => {
