@@ -101,6 +101,7 @@ function navigateTo(url, tabId, isHistoryNavigation = false) {
   frame.classList.add('loading');
 
   try {
+    window.glintDevtools?.onNavigation(tabId);
     scramjetFrame.go(parsedUrl.href);
     return true;
   } catch (error) {

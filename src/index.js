@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import Fastify from "fastify";
@@ -23,6 +24,7 @@ const epoxyPath = path.dirname(fileURLToPath(import.meta.resolve("@mercuryworksh
 const PORT = process.env.PORT || 8081;
 const HOST = process.env.HOST || '0.0.0.0';
 const NODE_ENV = process.env.NODE_ENV || 'production';
+const ERUDA_ASSET = path.join(projectRoot, 'vendor', 'eruda', 'eruda.js');
 const { runtimeMetadata: aboutMetadata } = generateAboutArtifacts({ root: projectRoot });
 
 const activeConnections = new Set();
@@ -140,6 +142,19 @@ fastify.get("/", (req, reply) => {
 
 fastify.get("/favicon.ico", (req, reply) => {
 	return reply.sendFile("images/favicon.png", publicDir);
+});
+
+fastify.get('/api/devtools-config', (_request, reply) => {
+	return reply.header('Cache-Control', 'no-store')
+		.send({ enabled: NODE_ENV === 'development' });
+});
+
+fastify.get('/devtools/eruda.js', async (_request, reply) => {
+	if (NODE_ENV !== 'development') return reply.code(404).send();
+	return reply.header('Cache-Control', 'no-store')
+		.header('Cross-Origin-Resource-Policy', 'same-origin')
+		.type('application/javascript; charset=utf-8')
+		.send(await readFile(ERUDA_ASSET));
 });
 
 fastify.register(fastifyStatic, {

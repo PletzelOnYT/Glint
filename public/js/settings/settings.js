@@ -1511,6 +1511,8 @@ function openInternalPage(value, tabId, isHistoryNavigation = false) {
 
   const tabs = window.tabs || (window.tabs = {});
   const targetTabId = tabId || window.activeTabId || 'newtab';
+  window.cleanupNavigationMonitor?.(targetTabId);
+  window.glintDevtools?.onTabClosed(targetTabId);
   tabs[targetTabId] ||= {
     url: '',
     title: 'New Tab',

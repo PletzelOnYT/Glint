@@ -90,6 +90,7 @@ function closeTab(tabId) {
   const activeTabId = window.activeTabId || 'newtab';
   const tabElement = document.querySelector(`.tab[data-tab-id="${tabId}"]`);
   if (!tabElement || tabElement.classList.contains('closing')) return;
+  window.glintDevtools?.onTabClosed(tabId);
 
   const isActive = activeTabId === tabId;
   let nextActiveTabId = null;
@@ -175,6 +176,7 @@ function setActiveTab(tabId) {
   const proxyFramesContainer = document.getElementById('proxy-frames-container');
 
   window.activeTabId = tabId;
+  window.glintDevtools?.onTabChanged(prevTabId, tabId);
   window.updateInternalPageIdentity?.();
 
   document.querySelectorAll('.tab').forEach((tab) => {

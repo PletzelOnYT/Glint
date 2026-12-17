@@ -95,6 +95,13 @@ function isStaticAsset(url) {
 async function handleRequest(event) {
   const url = new URL(event.request.url);
 
+  // Development tools are gated by the server. Never serve a stale cached
+  // bundle after a deployment switches back to production mode.
+  if (url.origin === self.location.origin &&
+      (url.pathname === '/devtools/eruda.js' || url.pathname === '/api/devtools-config')) {
+    return fetch(event.request);
+  }
+
   // MiniSearch runs as a native same-origin page. Its bundled client and API
   // must never pass through Scramjet's external-site routing.
   if (url.origin === self.location.origin &&

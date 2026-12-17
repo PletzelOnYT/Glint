@@ -4,6 +4,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const menuScroll = document.getElementById('menu-scroll');
   const tabCloakBtn = document.getElementById('tab-cloak-btn');
   const zoomValue = document.getElementById('menu-zoom-value');
+  const devtoolsButton = document.getElementById('menu-devtools');
   const zoomLevels = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
   const zoomKey = 'glint_zoom';
   let currentView = 'main';
@@ -46,6 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function openMenu(keyboard = false) {
+    syncDevtoolsButton();
     menu.hidden = false;
     menuBtn.setAttribute('aria-expanded', 'true');
     showView('main');
@@ -158,6 +160,14 @@ document.addEventListener('DOMContentLoaded', () => {
     window.dispatchEvent(new CustomEvent('glint:settings-updated'));
   }
 
+  function syncDevtoolsButton() {
+    if (!devtoolsButton) return;
+    const devtools = window.glintDevtools;
+    devtoolsButton.hidden = !devtools?.isEnabled();
+    devtoolsButton.disabled = !devtools?.canInspectActive();
+    devtoolsButton.setAttribute('aria-pressed', String(Boolean(devtools?.isOpen(window.activeTabId))));
+  }
+
   menuBtn.setAttribute('aria-haspopup', 'dialog');
   menuBtn.setAttribute('aria-controls', menu.id);
   menuBtn.setAttribute('aria-expanded', 'false');
@@ -203,6 +213,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (button.id === 'menu-clear-confirm') { clearSelectedData(); return; }
     if (button.dataset.menuAction === 'copy-link') { void copyPageLink(button); return; }
+    if (button.dataset.menuAction === 'devtools') {
+      closeMenu();
+      void window.glintDevtools?.toggleActive();
+      return;
+    }
     if (button.dataset.menuAction === 'new-tab') { closeMenu(); window.createNewTab?.(); return; }
     if (button.dataset.menuAction === 'reload') { closeMenu(); document.querySelector('.reload-btn')?.click(); return; }
     if (button.dataset.menuAction === 'print') { closeMenu(); window.print(); }
@@ -248,7 +263,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   window.addEventListener('resize', positionMenu);
-  window.addEventListener('glint:tab-changed', () => closeMenu());
+  window.addEventListener('glint:tab-changed', () => { closeMenu(); queueMicrotask(syncDevtoolsButton); });
+  window.addEventListener('glint:devtools-availability', syncDevtoolsButton);
+  window.addEventListener('glint:devtools-state', syncDevtoolsButton);
   window.addEventListener('glint:navigation-start', () => closeMenu());
   document.addEventListener('fullscreenchange', () => {
     const button = document.getElementById('menu-fullscreen');
@@ -262,5 +279,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   applyZoom();
   updateGlobalSettings();
+  syncDevtoolsButton();
   window.updateGlintSearchSettings = updateGlobalSettings;
 });

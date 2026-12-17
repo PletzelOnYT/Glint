@@ -25,6 +25,7 @@ function createProxyFrame(tabId, container) {
     frame.classList.remove('loading');
     if (window.tabs?.[tabId]?.isInternalPage) return;
     window.updateTabFavicon(tabId, frame);
+    window.glintDevtools?.onFrameLoad(tabId, frame);
 
     try {
       const frameWindow = frame.contentWindow;

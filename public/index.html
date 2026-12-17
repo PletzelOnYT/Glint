@@ -69,6 +69,7 @@
   <script src="js/suggestion-guardrails.js" defer></script>
   <script src="js/search-suggestions.js" defer></script>
   <script src="js/search.js" defer></script>
+  <script src="js/devtools.js" defer></script>
   <script src="js/options.js" defer></script>
   <script src="js/main.js" defer></script>
 </head>
@@ -216,6 +217,7 @@
         <button class="menu-back" type="button" data-menu-back><i class="fas fa-arrow-left" aria-hidden="true"></i><span>More tools</span></button>
         <div class="menu-card">
           <button class="menu-command" type="button" data-menu-action="reload"><i class="fas fa-redo" aria-hidden="true"></i><span>Reload tab</span></button>
+          <button class="menu-command" id="menu-devtools" type="button" data-menu-action="devtools" aria-pressed="false" hidden><i class="fas fa-code" aria-hidden="true"></i><span>Developer Tools</span></button>
           <button class="menu-command" type="button" data-menu-target="glint://settings/searchEngines"><i class="fas fa-search" aria-hidden="true"></i><span>Manage search engines</span></button>
           <button class="menu-command" type="button" data-menu-target="glint://settings/help/technical"><i class="fas fa-info-circle" aria-hidden="true"></i><span>Technical information</span></button>
           <button class="menu-command" type="button" data-menu-target="glint://settings/help/licenses"><i class="fas fa-balance-scale" aria-hidden="true"></i><span>Open-source licenses</span></button>
