@@ -79,6 +79,15 @@ Startup generates the runtime and dependency-license metadata used by About Glin
 
 ### Development and checks
 
+To run the committed, development-only Developer Tools in the existing Docker setup, switch port 8081 from the production app to the development service:
+
+```bash
+docker compose stop app
+docker compose --profile dev up -d --build dev
+```
+
+Open an external website in Glint, then choose **three-dot menu → More tools → Developer Tools**. The option is hidden on New Tab and internal pages. The development service keeps running across container restarts; production builds keep Eruda disabled. To switch back, run `docker compose --profile dev stop dev` and then `docker compose up -d app`. Eruda inspects a proxied page but does not fix Glint's existing cross-tab isolation limitation, so use the development service only for trusted testing.
+
 Install Glint's development dependencies and start the private MiniSearch service before using the Node watcher:
 
 ```bash

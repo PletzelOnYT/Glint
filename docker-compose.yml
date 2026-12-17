@@ -43,6 +43,7 @@ services:
       - /app/node_modules
       - glint_ai_data:/var/lib/glint-ai
     command: pnpm dev
+    restart: unless-stopped
 
   minisearch:
     image: ghcr.io/felladrin/minisearch@sha256:71f15d5eaab74b726c7aea91d183957c6b3d91b30bf40b0685dd7f5838091a92
