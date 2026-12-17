@@ -115,11 +115,14 @@ test('recognized search URLs display decoded queries and retain their destinatio
 });
 test('history deletion and invalid stored data are safe', () => {
   const {window,storage}=context();
+  const icon='data:image/png;base64,local';
+  window.glintFavicons={peek:url=>url.startsWith('https://example.com/')?icon:null};
   window.glintSuggestions.recordVisit('https://example.com/docs');
   window.glintSuggestions.updateVisitIdentity('https://example.com/docs',
-    '/favicon-proxy?url=example', 'Example documentation');
+    icon, 'Example documentation');
   const website=window.glintSuggestions.candidates('example.com/docs').find(x=>x.type==='history');
-  assert.equal(website.favicon,'/favicon-proxy?url=example');
+  assert.equal(website.favicon,icon);
+  assert.equal(JSON.parse(storage.get('glint_visit_history'))[0].favicon,undefined);
   assert.equal(website.title,'Example documentation');
   window.glintSuggestions.recordSearch('search example');
   const row=window.glintSuggestions.candidates('search example').find(x=>x.type==='search');

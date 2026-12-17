@@ -33,7 +33,8 @@ function saveTabsToStorage(immediate = false) {
         tabsData[tabId] = {
           url: originalUrl,
           title: tabData.title || 'New Tab',
-          favicon: tabData.favicon || '',
+          // External icons live in the bounded IndexedDB favicon cache.
+          favicon: originalUrl.startsWith('glint://') ? tabData.favicon || '' : '',
           isNewTab: tabData.isNewTab || false
         };
       }
@@ -111,6 +112,7 @@ function restoreTabsFromStorage(createTabElement, initializeTab, createProxyFram
         tabData.url = tabData.url.replace(/^pletzelgo:/i, 'glint:');
       }
       const isInternalPage = window.isInternalPageUrl?.(tabData.url);
+      if (!isInternalPage) tabData.favicon = '';
       if (isInternalPage) {
         tabData.url = window.normalizeInternalPageUrl?.(tabData.url) || tabData.url;
         tabData.title = tabData.title?.replace(/pletzelgo/gi, (brand) =>

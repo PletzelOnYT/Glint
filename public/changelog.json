@@ -2,6 +2,35 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "releaseDate": "2026-12-16",
+      "added": [],
+      "improvements": [
+        "Align MiniSearch result titles on the left with real website favicons and italic domains on the right, and fetch icons for visible unvisited results using the site's own icon before service fallbacks."
+      ],
+      "bugFixes": [
+        "Load favicons in fresh MiniSearch tabs without requiring an existing Scramjet website frame, preserve larger site icons in the local cache, and replace empty white fallback circles with domain initials."
+      ],
+      "version": "2.18.1",
+      "releaseChannel": "Development",
+      "updateType": "patch"
+    },
+    {
+      "releaseDate": "2026-12-16",
+      "added": [
+        "Show locally cached website favicons beside MiniSearch text result domains and supported image result sources, with a neutral fallback for unvisited sites."
+      ],
+      "improvements": [
+        "Discover first-party favicon metadata and /favicon.ico only after visiting a site, then cache validated image bytes in a bounded browser-profile IndexedDB store."
+      ],
+      "bugFixes": [
+        "Remove the third-party favicon proxy and prevent stale website frames from replacing MiniSearch tab identity after navigation.",
+        "Remove Glint's legacy Google Analytics script and Tab Cloak's remote Google favicon request."
+      ],
+      "version": "2.18.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
       "releaseDate": "2026-12-15",
       "added": [
         "Add a Chrome-inspired browser menu with local history, selective browsing-data deletion, zoom and fullscreen controls, print, copy link, and shortcuts to built-in Glint pages."

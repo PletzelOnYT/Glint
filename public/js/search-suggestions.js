@@ -62,8 +62,9 @@ function updateVisitIdentity(url, favicon, title) {
   const saved = readSuggestionJson(GLINT_VISIT_HISTORY, []);
   if (!Array.isArray(saved)) return;
   const item = saved.find(row => row.text === url);
-  if (!item || !favicon?.startsWith('/favicon-proxy?')) return;
-  item.favicon = favicon;
+  if (!item) return;
+  // Keep image bytes in the dedicated favicon database, not localStorage.
+  delete item.favicon;
   if (title) item.title = title.slice(0, 160);
   localStorage.setItem(GLINT_VISIT_HISTORY, JSON.stringify(saved));
 }
@@ -89,14 +90,14 @@ function suggestionCandidates(input) {
       if (extracted) add({ ...item, text:extracted.query, destinationUrl:item.text, type:'search', source:'history' });
       else {
         const tab = Object.values(window.tabs || {}).find(tab => tab.url === item.text);
-        add({ ...item, favicon: tab?.favicon || item.favicon, title: tab?.title || item.title,
+        add({ ...item, favicon: window.glintFavicons?.peek(item.text) || '', title: tab?.title || item.title,
           type:'history', source:'history' });
       }
     }
     for (const tab of Object.values(window.tabs || {})) if (/^https?:/.test(tab.url || '')) {
       const extracted = window.glintSearchEngines?.extractQuery(tab.url);
       if (extracted) add({ text:extracted.query, destinationUrl:tab.url, type:'search', source:'tabs', count:1, last:Date.now() });
-      else add({ text: tab.url, title:tab.title, favicon:tab.favicon, count:1, last:Date.now(), type:'history', source:'tabs' });
+      else add({ text: tab.url, title:tab.title, favicon:window.glintFavicons?.peek(tab.url) || '', count:1, last:Date.now(), type:'history', source:'tabs' });
     }
   }
   if (pref.searches) for (const item of (Array.isArray(readSuggestionJson(GLINT_SEARCH_HISTORY, [])) ? readSuggestionJson(GLINT_SEARCH_HISTORY, []) : [])) add({ ...item, type:'search', source:'searches' });

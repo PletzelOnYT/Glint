@@ -27,6 +27,7 @@ import { getThumbnailSrc } from "@/modules/thumbnailUrls";
 import type { ImageSearchResult } from "@/modules/types";
 
 import classes from "./ImageResultsList.module.css";
+import ResultFavicon from "../ResultFavicon";
 
 interface ImageResultsState {
   isLightboxOpen: boolean;
@@ -165,9 +166,10 @@ export default function ImageResultsList({
           justifyContent: "center",
         }}
       >
-        <Text size="xs" c="dimmed" truncate>
-          {getHostname(url)}
-        </Text>
+        <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+          <ResultFavicon url={url} />
+          <Text size="xs" c="dimmed" truncate>{getHostname(url)}</Text>
+        </Group>
       </Box>
     );
   };
@@ -228,9 +230,10 @@ export default function ImageResultsList({
                 </Text>
               )}
               {sourceUrl && (
-                <Text size="xs" c="dimmed">
-                  Source: {getHostname(sourceUrl)}
-                </Text>
+                <Group gap={6} wrap="nowrap">
+                  <ResultFavicon url={sourceUrl} />
+                  <Text size="xs" c="dimmed">Source: {getHostname(sourceUrl)}</Text>
+                </Group>
               )}
               <Group align="center" justify="center" gap="xs">
                 {sourceUrl && (

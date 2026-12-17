@@ -1,6 +1,6 @@
 {
   "name": "glint",
-  "version": "2.17.0",
+  "version": "2.18.1",
   "description": "Scramjet-powered web proxy",
   "type": "module",
   "author": "",

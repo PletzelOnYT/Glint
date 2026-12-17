@@ -1,6 +1,6 @@
 import { MantineProvider } from "@mantine/core";
 import { render, screen, waitFor } from "@testing-library/react";
-import { afterEach } from "vite-plus/test";
+import { afterEach, vi } from "vite-plus/test";
 
 import type { TextSearchResult } from "@/modules/types";
 
@@ -9,6 +9,8 @@ import SearchResultsList from "./SearchResultsList";
 
 afterEach(() => {
   setReducedMotionPreference(false);
+  vi.unstubAllGlobals();
+  delete (window as Window & { glintFavicons?: unknown }).glintFavicons;
 });
 
 describe("SearchResultsList", () => {
@@ -113,6 +115,48 @@ describe("SearchResultsList", () => {
       },
       { timeout: 2000 },
     );
+  });
+
+  it("uses only a visited site's cached icon and keeps a fallback for other results", async () => {
+    const icon = "data:image/png;base64,iVBORw0KGgo=";
+    (window as Window & { glintFavicons?: unknown }).glintFavicons = {
+      originOf: (url: string) => new URL(url).origin,
+      get: async (url: string) => url.includes("example.com") ? icon : null,
+    };
+    render(
+      <MantineProvider>
+        <SearchResultsList searchResults={[
+          ["Cached", "Cached snippet", "https://example.com/page"],
+          ["Unseen", "Unseen snippet", "https://unseen.org/page"],
+        ]} />
+      </MantineProvider>,
+    );
+    await waitFor(() => {
+      const favicons = screen.getAllByTestId("result-favicon");
+      expect(favicons[0].querySelector("img")).toHaveAttribute("src", icon);
+      expect(favicons[1]).toHaveTextContent("U");
+    });
+  });
+
+  it("actively resolves an unseen result icon without navigating to its site", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const icon = "data:image/png;base64,iVBORw0KGgo=";
+    const loaded: string[] = [];
+    (window as Window & { glintFavicons?: unknown }).glintFavicons = {
+      originOf: (url: string) => new URL(url).origin,
+      get: async () => null,
+      ensure: async (url: string) => { loaded.push(url); return icon; },
+    };
+    render(
+      <MantineProvider>
+        <SearchResultsList searchResults={[["Unseen", "Snippet", "https://unseen.org/page"]]} />
+      </MantineProvider>,
+    );
+    await waitFor(() => {
+      expect(loaded).toEqual(["https://unseen.org/page"]);
+      expect(screen.getByTestId("result-favicon").querySelector("img"))
+        .toHaveAttribute("src", icon);
+    });
   });
 
   it("renders empty list when no results", () => {

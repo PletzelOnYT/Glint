@@ -12,6 +12,7 @@ import { controllerPath } from "@mercuryworkshop/scramjet-controller/path";
 import { generateAboutArtifacts } from './about-metadata.js';
 import { registerMiniSearchProxy } from './minisearch-proxy.js';
 import { registerGlintAi } from './glint-ai/routes.js';
+import { registerFaviconRoute } from './favicon-route.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -68,6 +69,7 @@ const fastify = Fastify({
 
 registerMiniSearchProxy(fastify);
 registerGlintAi(fastify);
+registerFaviconRoute(fastify);
 
 fastify.addHook("onSend", async (request, reply, payload) => {
 	const pathname = request.url.split("?", 1)[0];
@@ -138,94 +140,6 @@ fastify.get("/", (req, reply) => {
 
 fastify.get("/favicon.ico", (req, reply) => {
 	return reply.sendFile("images/favicon.png", publicDir);
-});
-
-const faviconCache = new Map();
-const FAVICON_CACHE_TTL = 3600000;
-
-fastify.get("/favicon-proxy", async (req, reply) => {
-	try {
-		const { url } = req.query;
-		
-		if (!url) {
-			return reply.code(400).send({ error: 'URL parameter required' });
-		}
-		
-		const cached = faviconCache.get(url);
-		if (cached && Date.now() - cached.timestamp < FAVICON_CACHE_TTL) {
-			reply.header('Content-Type', cached.contentType);
-			reply.header('Cache-Control', 'public, max-age=86400');
-			reply.header('Access-Control-Allow-Origin', '*');
-			reply.header('X-Cache', 'HIT');
-			return reply.send(cached.buffer);
-		}
-		
-		const urlObj = new URL(url);
-		const validServices = [
-			'www.google.com',
-			'icons.duckduckgo.com',
-			'favicons.githubusercontent.com',
-			't0.gstatic.com',
-			't1.gstatic.com',
-			't2.gstatic.com',
-			't3.gstatic.com'
-		];
-		
-		if (!validServices.includes(urlObj.hostname)) {
-			return reply.code(403).send({ error: 'Invalid favicon service' });
-		}
-		
-		const controller = new AbortController();
-		const timeoutId = setTimeout(() => controller.abort(), 3000);
-		
-		const response = await fetch(url, {
-			headers: {
-				'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-				'Accept': 'image/*,*/*;q=0.8'
-			},
-			signal: controller.signal
-		});
-		
-		clearTimeout(timeoutId);
-		
-		if (!response.ok) {
-			return reply.code(response.status).send({ error: 'Failed to fetch favicon' });
-		}
-		
-		const contentType = response.headers.get('content-type') || 'image/x-icon';
-		const buffer = Buffer.from(await response.arrayBuffer());
-		
-		if (buffer.length < 50000) {
-			faviconCache.set(url, {
-				buffer,
-				contentType,
-				timestamp: Date.now()
-			});
-			
-			if (faviconCache.size > 500) {
-				const now = Date.now();
-				for (const [key, value] of faviconCache) {
-					if (now - value.timestamp > FAVICON_CACHE_TTL) {
-						faviconCache.delete(key);
-					}
-				}
-			}
-		}
-		
-		reply.header('Content-Type', contentType);
-		reply.header('Cache-Control', 'public, max-age=86400');
-		reply.header('Access-Control-Allow-Origin', '*');
-		reply.header('X-Cache', 'MISS');
-		
-		return reply.send(buffer);
-		
-	} catch (error) {
-		if (error.name === 'AbortError') {
-			return reply.code(504).send({ error: 'Favicon request timeout' });
-		}
-		console.error('Favicon proxy error:', error.message);
-		return reply.code(500).send({ error: 'Internal server error' });
-	}
 });
 
 fastify.register(fastifyStatic, {

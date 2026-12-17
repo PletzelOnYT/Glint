@@ -1,5 +1,4 @@
 import {
-  Box,
   em,
   Flex,
   Stack,
@@ -15,14 +14,14 @@ import { addLogEntry } from "@/modules/logEntries";
 import { getHostname } from "@/modules/stringFormatters";
 import type { TextSearchResult } from "@/modules/types";
 
+import ResultFavicon from "../ResultFavicon";
+
 export default function SearchResultsList({
   searchResults,
 }: {
   searchResults: TextSearchResult[];
 }) {
-  const shouldDisplayDomainBelowTitle = useMediaQuery(
-    `(max-width: ${em(720)})`,
-  );
+  const compact = useMediaQuery(`(max-width: ${em(720)})`);
   const shouldReduceMotion = useReducedMotion();
   const [canStartTransition, setCanStartTransition] = useState(false);
 
@@ -44,39 +43,24 @@ export default function SearchResultsList({
           {(styles) => (
             <Stack gap={16} style={styles}>
               <Flex
-                gap={shouldDisplayDomainBelowTitle ? 0 : 16}
-                align="flex-start"
-                direction={shouldDisplayDomainBelowTitle ? "column" : "row"}
+                align={compact ? "flex-start" : "center"}
+                direction={compact ? "column" : "row"}
+                justify="space-between"
+                gap={compact ? 6 : 16}
+                style={{ minWidth: 0, width: "100%" }}
               >
-                <Box
-                  w={shouldDisplayDomainBelowTitle ? "100%" : "auto"}
-                  flex={shouldDisplayDomainBelowTitle ? 0 : 1}
-                  style={{ overflow: "hidden" }}
+                <UnstyledButton
+                  variant="transparent"
+                  component="a"
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="search-result-link"
+                  style={{ minWidth: 0, flex: compact ? "none" : "1 1 auto", maxWidth: "100%" }}
+                  onClick={() => addLogEntry("User clicked a text result")}
                 >
-                  <UnstyledButton
-                    variant="transparent"
-                    component="a"
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="search-result-link"
-                    onClick={() => {
-                      addLogEntry("User clicked a text result");
-                    }}
-                  >
-                    <Text
-                      fw="bold"
-                      c="var(--mantine-color-blue-3)"
-                      style={{
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {title}
-                    </Text>
-                  </UnstyledButton>
-                </Box>
+                  <Text fw="bold" c="var(--mantine-color-blue-3)" truncate>{title}</Text>
+                </UnstyledButton>
                 <Tooltip label={url}>
                   <UnstyledButton
                     variant="transparent"
@@ -84,12 +68,12 @@ export default function SearchResultsList({
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    fs="italic"
-                    onClick={() => {
-                      addLogEntry("User clicked a text result");
-                    }}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 8,
+                      minWidth: 0, maxWidth: compact ? "100%" : "40%", flexShrink: 0 }}
+                    onClick={() => addLogEntry("User clicked a text result")}
                   >
-                    {getHostname(url)}
+                    <ResultFavicon url={url} />
+                    <Text size="sm" fs="italic" truncate>{getHostname(url)}</Text>
                   </UnstyledButton>
                 </Tooltip>
               </Flex>

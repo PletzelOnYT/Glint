@@ -65,7 +65,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const newWindow = window.open('about:blank', '_blank');
     if (!newWindow) return;
     newWindow.document.write(`<!DOCTYPE html><html><head><title>Google</title>
-      <link rel="icon" href="https://www.google.com/favicon.ico">
       <style>*{margin:0;padding:0;box-sizing:border-box}html,body{height:100%;width:100%;overflow:hidden}iframe{width:100%;height:100%;border:none;position:fixed;inset:0}</style>
       </head><body><iframe src="${currentUrl}" allowfullscreen></iframe></body></html>`);
     newWindow.document.close();

@@ -23,6 +23,7 @@ function createProxyFrame(tabId, container) {
 
   const handleLoad = () => {
     frame.classList.remove('loading');
+    if (window.tabs?.[tabId]?.isInternalPage) return;
     window.updateTabFavicon(tabId, frame);
 
     try {
