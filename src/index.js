@@ -14,6 +14,7 @@ import { generateAboutArtifacts } from './about-metadata.js';
 import { registerMiniSearchProxy } from './minisearch-proxy.js';
 import { registerGlintAi } from './glint-ai/routes.js';
 import { registerFaviconRoute } from './favicon-route.js';
+import { registerTabOriginPrototype } from './tab-origin.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -72,6 +73,7 @@ const fastify = Fastify({
 registerMiniSearchProxy(fastify);
 registerGlintAi(fastify);
 registerFaviconRoute(fastify);
+registerTabOriginPrototype(fastify, publicDir);
 
 fastify.addHook("onSend", async (request, reply, payload) => {
 	const pathname = request.url.split("?", 1)[0];

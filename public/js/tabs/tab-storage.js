@@ -35,6 +35,7 @@ function saveTabsToStorage(immediate = false) {
           title: tabData.title || 'New Tab',
           // External icons live in the bounded IndexedDB favicon cache.
           favicon: originalUrl.startsWith('glint://') ? tabData.favicon || '' : '',
+          originId: /^[a-f0-9]{32}$/.test(tabData.originId || '') ? tabData.originId : undefined,
           isNewTab: tabData.isNewTab || false
         };
       }

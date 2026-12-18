@@ -35,6 +35,10 @@ importers:
       node-llama-cpp:
         specifier: 3.22.4
         version: 3.22.4
+    devDependencies:
+      playwright-core:
+        specifier: 1.58.2
+        version: 1.58.2
 
 packages:
 
@@ -813,6 +817,11 @@ packages:
 
   pino@9.5.0:
     resolution: {integrity: sha512-xSEmD4pLnV54t0NOUN16yCl7RIB1c5UUOse5HSyEXtBp+FgFQyPeDutc+Q2ZO7/22vImV7VfEjH/1zV2QuqvYw==}
+    hasBin: true
+
+  playwright-core@1.58.2:
+    resolution: {integrity: sha512-yZkEtftgwS8CsfYo7nm0KE8jsvm6i/PTgVtB8DL726wNf6H2IMsDuxCpJj59KDaxCtSnrWan2AeDqM7JBaultg==}
+    engines: {node: '>=18'}
     hasBin: true
 
   pretty-bytes@6.1.1:
@@ -1903,6 +1912,8 @@ snapshots:
       safe-stable-stringify: 2.5.0
       sonic-boom: 4.2.0
       thread-stream: 3.1.0
+
+  playwright-core@1.58.2: {}
 
   pretty-bytes@6.1.1: {}
 

@@ -4,15 +4,32 @@ function createTabElement(tabId, tabData) {
   newTabElement.setAttribute('data-tab-id', tabId);
 
   const isInternalPage = tabData.isInternalPage || window.isInternalPageUrl?.(tabData.url);
-  const faviconHtml = tabData.favicon
-    ? `<img src="${tabData.favicon}" alt="Favicon" class="tab-favicon${isInternalPage ? ' internal-favicon' : ''}">`
-    : `<div class="tab-favicon-placeholder"><img src="images/logo.png" alt="Glint Logo" class="tab-logo"></div>`;
-
-  newTabElement.innerHTML = `
-    ${faviconHtml}
-    <span class="tab-title">${tabData.title || 'New Tab'}</span>
-    <span class="tab-close"><i class="fas fa-times"></i></span>
-  `;
+  if (tabData.favicon) {
+    const favicon = document.createElement('img');
+    favicon.src = tabData.favicon;
+    favicon.alt = 'Favicon';
+    favicon.className = `tab-favicon${isInternalPage ? ' internal-favicon' : ''}`;
+    newTabElement.appendChild(favicon);
+  } else {
+    const placeholder = document.createElement('div');
+    placeholder.className = 'tab-favicon-placeholder';
+    const logo = document.createElement('img');
+    logo.src = 'images/logo.png';
+    logo.alt = 'Glint Logo';
+    logo.className = 'tab-logo';
+    placeholder.appendChild(logo);
+    newTabElement.appendChild(placeholder);
+  }
+  const title = document.createElement('span');
+  title.className = 'tab-title';
+  title.textContent = tabData.title || 'New Tab';
+  newTabElement.appendChild(title);
+  const close = document.createElement('span');
+  close.className = 'tab-close';
+  const closeIcon = document.createElement('i');
+  closeIcon.className = 'fas fa-times';
+  close.appendChild(closeIcon);
+  newTabElement.appendChild(close);
 
   return newTabElement;
 }
@@ -116,8 +133,7 @@ function closeTab(tabId) {
       : null;
   adjacentDivider?.classList.add('tab-divider-closing');
 
-  const proxyFrame = document.getElementById(`proxy-frame-${tabId}`);
-  if (proxyFrame) proxyFrame.remove();
+  window.closeTabRuntime?.(tabId);
   document.getElementById(`minisearch-frame-${tabId}`)?.remove();
 
   const scramjetFrame = window.scramjetFrames?.[tabId];
