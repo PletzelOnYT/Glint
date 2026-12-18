@@ -70,7 +70,8 @@ function createProxyFrame(tabId, container) {
   container.appendChild(frame);
 
   const record = { tabId, frame, origin, originId: tab.originId,
-    generation: '', targetUrl: '', claimed: false, closed: false, releaseOrigin: null };
+    generation: '', targetUrl: '', claimed: false, closed: false, releaseOrigin: null,
+    runtimeReady: false, pendingInspectorCommand: null };
   tabRuntimeById.set(tabId, record);
   tabRuntimeByWindow.set(frame.contentWindow, record);
   window.scramjetFrames ||= {};
@@ -80,6 +81,8 @@ function createProxyFrame(tabId, container) {
       if (!['http:', 'https:'].includes(parsed.protocol) || parsed.href.length > 2048) throw new Error('Invalid website URL');
       record.targetUrl = parsed.href;
       record.generation = randomId();
+      record.runtimeReady = false;
+      record.pendingInspectorCommand = null;
       frame.style.visibility = 'hidden';
       navigateTabRuntime(record);
     },
@@ -101,6 +104,10 @@ function sendTabRuntimeCommand(tabId, command) {
   const record = tabRuntimeById.get(tabId);
   if (!record || !record.claimed || !record.frame.isConnected ||
       !['show-inspector', 'hide-inspector', 'destroy-inspector'].includes(command)) return false;
+  if (!record.runtimeReady) {
+    record.pendingInspectorCommand = command;
+    return true;
+  }
   record.frame.contentWindow.postMessage({
     type: 'glint:shell-command', generation: record.generation, command
   }, record.origin);
@@ -117,6 +124,12 @@ window.addEventListener('message', event => {
   const data = event.data;
   if (data.generation !== record.generation) return;
   if (data.type === 'glint:tab-ready') {
+    record.runtimeReady = true;
+    if (record.pendingInspectorCommand) {
+      const command = record.pendingInspectorCommand;
+      record.pendingInspectorCommand = null;
+      sendTabRuntimeCommand(tabId, command);
+    }
     return;
   }
   if (!['glint:tab-navigated', 'glint:tab-loaded'].includes(data.type) ||

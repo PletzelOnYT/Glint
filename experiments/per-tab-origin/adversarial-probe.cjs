@@ -86,6 +86,13 @@ async function waitForRuntimeFrame(page, host, target) {
     assert.match(siteCookieA, /glint_virtual_site_cookie=a-only/);
     const siteCookieB = await siteB.evaluate(() => document.cookie);
     assert.doesNotMatch(siteCookieB, /glint_virtual_site_cookie/);
+    const privateApiViaWisp = await siteA.evaluate(async () => {
+      try {
+        const response = await fetch('http://127.0.0.1:8081/api/about/metadata');
+        return { status: response.status, body: (await response.text()).slice(0, 160) };
+      } catch (error) { return { error: String(error) }; }
+    });
+    assert.notEqual(privateApiViaWisp.status, 200);
     await page.waitForTimeout(1000);
     await siteA.evaluate(secondId => top.postMessage({ type: 'glint:tab-navigated', tabId: secondId, url: 'https://forged.example/' }, '*'), secondId);
     await page.waitForTimeout(100);
@@ -164,6 +171,7 @@ async function waitForRuntimeFrame(page, host, target) {
     console.log(JSON.stringify({ directAccess: access, separateStorageAndCookies: true,
       virtualSiteCookiesSeparate: true, forgedSiteMessageRejected: true,
       staleGenerationRejected: true, restoredTitleEscaped: true, tabServerRouteBlocked: true,
+      privateApiViaWispBlocked: true,
       originAndVirtualCookieRestored: true, duplicateStoredOriginRotated: true,
       closedTabBridgeRevoked: true }, null, 2));
   } finally { await browser.close(); }

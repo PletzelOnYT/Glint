@@ -30,6 +30,11 @@ const { runtimeMetadata: aboutMetadata } = generateAboutArtifacts({ root: projec
 
 const activeConnections = new Set();
 
+// A proxied website must not turn Wisp into a route to Glint's local APIs or
+// other private services. Keep these upstream defaults explicit across updates.
+wisp.options.allow_private_ips = false;
+wisp.options.allow_loopback_ips = false;
+
 const fastify = Fastify({
 	serverFactory: (handler) => {
 		return createServer()
