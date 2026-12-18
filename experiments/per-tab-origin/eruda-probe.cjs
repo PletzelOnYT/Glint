@@ -72,6 +72,14 @@ async function siteFrame(page, host, target = '') {
     assert.equal(await page.evaluate(() => window.glintDevtools.toggleActive()), true);
     await second.waitForFunction(() => !!window.eruda?.get, null, { timeout: 15000 });
     assert.equal(await first.evaluate(() => !!window.eruda?.get), true);
+    const otherTabMarker = 'glint-other-tab-network-probe';
+    await second.evaluate(async marker => {
+      try { await fetch(`https://en.wikipedia.org/wiki/Main_Page?${marker}=1`); } catch {}
+    }, otherTabMarker);
+    const firstNetworkSawOtherTab = await first.evaluate(marker =>
+      Object.values(window.eruda.get('network')._requests || {})
+        .some(request => JSON.stringify(request).includes(marker)), otherTabMarker);
+    assert.equal(firstNetworkSawOtherTab, false);
     await page.evaluate(id => window.setActiveTab(id), firstId);
     await page.evaluate(id => window.navigateTo('https://example.org/', id), firstId);
     const navigatedFirst = await siteFrame(page, firstHost, 'example.org');
@@ -81,7 +89,8 @@ async function siteFrame(page, host, target = '') {
     assert.equal(await page.evaluate(id => !!window.tabs[id], firstId), false);
     assert.equal(await second.evaluate(() => !!window.eruda?.get), true);
     console.log(JSON.stringify({ panelObjects: tools, shellInspectorAbsent: true,
-      secondTabStartsClean: true, navigationRecreatedInspector: true,
+      secondTabStartsClean: true, inspectorNetworkSeparate: true,
+      navigationRecreatedInspector: true,
       closeKeepsOtherInspector: true }, null, 2));
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

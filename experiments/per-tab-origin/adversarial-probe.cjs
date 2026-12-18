@@ -77,6 +77,58 @@ async function waitForRuntimeFrame(page, host, target) {
     assert.equal(storageB.local, null);
     assert.equal(storageB.session, null);
     assert.doesNotMatch(storageB.cookie, /glint_isolation_(?:host|domain)/);
+    const writeIdb = await runtimeA.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('glint-tab-isolation-probe', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('values');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction('values', 'readwrite');
+        transaction.objectStore('values').put('a-only', 'key');
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error);
+      });
+      db.close();
+      return true;
+    });
+    assert.equal(writeIdb, true);
+    const readIdbB = await runtimeB.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('glint-tab-isolation-probe', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('values');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const value = await new Promise((resolve, reject) => {
+        const request = db.transaction('values').objectStore('values').get('key');
+        request.onsuccess = () => resolve(request.result ?? null);
+        request.onerror = () => reject(request.error);
+      });
+      db.close();
+      return value;
+    });
+    assert.equal(readIdbB, null);
+    const workerA = await runtimeA.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
+    const workerB = await runtimeB.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
+    assert.ok(workerA?.startsWith(`http://${hostA}:8081/tab-sw.js`));
+    assert.ok(workerB?.startsWith(`http://${hostB}:8081/tab-sw.js`));
+    await runtimeB.evaluate(() => {
+      window.glintIsolationChannelReceived = false;
+      window.glintIsolationChannel = new BroadcastChannel('glint-isolation-probe');
+      window.glintIsolationChannel.onmessage = () => { window.glintIsolationChannelReceived = true; };
+    });
+    await runtimeA.evaluate(() => {
+      const channel = new BroadcastChannel('glint-isolation-probe');
+      channel.postMessage('from-a');
+      channel.close();
+    });
+    await page.waitForTimeout(300);
+    assert.equal(await runtimeB.evaluate(() => {
+      window.glintIsolationChannel.close();
+      return window.glintIsolationChannelReceived;
+    }), false);
     const shellCookie = await page.evaluate(() => document.cookie);
     assert.doesNotMatch(shellCookie, /glint_isolation_(?:host|domain)/);
     const siteCookieA = await siteA.evaluate(() => {
@@ -169,7 +221,9 @@ async function waitForRuntimeFrame(page, host, target) {
     await page.waitForTimeout(100);
     assert.equal(await page.evaluate(id => window.tabs[id], firstId), undefined);
     console.log(JSON.stringify({ directAccess: access, separateStorageAndCookies: true,
-      virtualSiteCookiesSeparate: true, forgedSiteMessageRejected: true,
+      virtualSiteCookiesSeparate: true, indexedDbSeparate: true,
+      serviceWorkerOriginsSeparate: true, broadcastChannelsSeparate: true,
+      forgedSiteMessageRejected: true,
       staleGenerationRejected: true, restoredTitleEscaped: true, tabServerRouteBlocked: true,
       privateApiViaWispBlocked: true,
       originAndVirtualCookieRestored: true, duplicateStoredOriginRotated: true,
